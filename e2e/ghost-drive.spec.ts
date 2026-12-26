@@ -1,0 +1,94 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/**
+ * ユーザー目線のシナリオテスト。
+ * 実装詳細（クラス名・内部状態）ではなく、画面に見える文言と操作だけで検証する。
+ */
+
+test.beforeEach(async ({ page }) => {
+  // 地図タイルは外部ネットワーク依存なので、成否でテストが揺れないよう遮断する
+  await page.route('**://*.tile.openstreetmap.org/**', (route) => route.abort())
+  await page.goto('/')
+})
+
+/** HUDの「経過時間 00:00」を秒数として読む */
+async function elapsedSeconds(page: Page): Promise<number> {
+  const text = await page.getByText('経過時間').locator('..').innerText()
+  const match = text.match(/(\d+):(\d{2})(?::(\d{2}))?/)
+  if (!match) throw new Error(`経過時間を読み取れませんでした: ${text}`)
+  return match[3]
+    ? Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3])
+    : Number(match[1]) * 60 + Number(match[2])
+}
+
+test('アプリを開くと地図・タイム差・再生コントロールが表示される', async ({ page }) => {
+  await expect(page).toHaveTitle(/Ghost Drive/)
+  await expect(page.getByLabel('走行ルート地図')).toBeVisible()
+  await expect(page.getByText('YOU')).toBeVisible()
+  await expect(page.getByText('GP')).toBeVisible()
+
+  await expect(page.getByText('経過時間')).toBeVisible()
+  await expect(page.getByText('00:00')).toBeVisible()
+  await expect(page.getByText('タイム差')).toBeVisible()
+  await expect(page.getByText(/リード|遅れ/)).toBeVisible()
+
+  await expect(page.getByRole('button', { name: /再生/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'リセット' })).toBeVisible()
+  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+})
+
+test('再生すると経過時間が進み、進捗とタイム差が表示される', async ({ page }) => {
+  await page.getByRole('button', { name: '10x' }).click()
+  await page.getByRole('button', { name: /再生/ }).click()
+
+  await expect(page.getByRole('button', { name: /一時停止/ })).toBeVisible()
+  await expect
+    .poll(() => elapsedSeconds(page), { message: '経過時間が進むこと' })
+    .toBeGreaterThan(0)
+  // 進捗率が 0% から増える
+  await expect(page.getByText(/^[1-9]\d*%$/).first()).toBeVisible()
+  // タイム差が符号付きで表示される
+  await expect(page.getByText(/^[+-]\d+(m \d+)?s$|^±0s$/)).toBeVisible()
+})
+
+test('一時停止すると経過時間が止まる', async ({ page }) => {
+  await page.getByRole('button', { name: '10x' }).click()
+  await page.getByRole('button', { name: /再生/ }).click()
+  await expect.poll(() => elapsedSeconds(page)).toBeGreaterThan(0)
+
+  await page.getByRole('button', { name: /一時停止/ }).click()
+  await expect(page.getByRole('button', { name: /再生/ })).toBeVisible()
+
+  const stoppedAt = await elapsedSeconds(page)
+  await page.waitForTimeout(600)
+  expect(await elapsedSeconds(page)).toBe(stoppedAt)
+})
+
+test('速度を上げると経過時間の進みが速くなる', async ({ page }) => {
+  await page.getByRole('button', { name: '10x' }).click()
+  await page.getByRole('button', { name: /再生/ }).click()
+  await page.waitForTimeout(700)
+  // 10倍速なら 0.7秒で 7秒前後進んでいるはず（余裕を見て 5秒以上）
+  expect(await elapsedSeconds(page)).toBeGreaterThanOrEqual(5)
+})
+
+test('リセットすると経過時間が 00:00 に戻る', async ({ page }) => {
+  await page.getByRole('button', { name: '10x' }).click()
+  await page.getByRole('button', { name: /再生/ }).click()
+  await expect.poll(() => elapsedSeconds(page)).toBeGreaterThan(0)
+
+  await page.getByRole('button', { name: 'リセット' }).click()
+  await expect(page.getByText('00:00')).toBeVisible()
+  await expect(page.getByRole('button', { name: /再生/ })).toBeVisible()
+})
+
+test('ゴーストのルートを切り替えるとHUDの表示が切り替わる', async ({ page }) => {
+  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+
+  await page.getByRole('button', { name: 'ルートA', exact: true }).click()
+  await expect(page.getByText('ルートA ゴースト')).toBeVisible()
+  await expect(page.getByText('ルートB ゴースト')).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'ルートB', exact: true }).click()
+  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+})
