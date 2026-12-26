@@ -286,6 +286,11 @@ button {
   background: #287fd8;
 }
 
+/* ズームコントロールはHUDの下に置き、再生バーと重ならないようにする */
+.leaflet-top.leaflet-left {
+  top: 168px;
+}
+
 .ghost-marker-shell {
   border: 0;
   background: transparent;
@@ -381,5 +386,9 @@ button {
 
   .control-group {
     padding-inline: 2px;
+  }
+
+  .leaflet-top.leaflet-left {
+    top: 152px;
   }
 }

@@ -65,11 +65,12 @@ test('一時停止すると経過時間が止まる', async ({ page }) => {
 })
 
 test('速度を上げると経過時間の進みが速くなる', async ({ page }) => {
-  await page.getByRole('button', { name: '10x' }).click()
+  // モバイル幅でも右端の 20x ボタンがタップできること（ズームコントロールとの重なり回帰防止）
+  await page.getByRole('button', { name: '20x' }).click()
   await page.getByRole('button', { name: /再生/ }).click()
   await page.waitForTimeout(700)
-  // 10倍速なら 0.7秒で 7秒前後進んでいるはず（余裕を見て 5秒以上）
-  expect(await elapsedSeconds(page)).toBeGreaterThanOrEqual(5)
+  // 20倍速なら 0.7秒で 14秒前後進んでいるはず（余裕を見て 10秒以上）
+  expect(await elapsedSeconds(page)).toBeGreaterThanOrEqual(10)
 })
 
 test('リセットすると経過時間が 00:00 に戻る', async ({ page }) => {
