@@ -64,3 +64,17 @@ src/
 ├── App.tsx                # 全体のレイアウトとシミュレーションループ
 └── main.tsx
 ```
+
+## テスト
+
+ユーザー目線のシナリオを Playwright の E2E テストで検証します（`e2e/` 配下）。
+実装詳細ではなく、画面の文言と操作だけで確認するので、機能追加時の回帰防止に使います。
+
+```bash
+npm install
+npx playwright install chromium   # 初回のみ
+npm run test:e2e                  # テスト実行（ビルド＋プレビューサーバーを自動起動）
+npm run test:e2e:ui               # UIモードで実行
+```
+
+push / PR 時には GitHub Actions（`.github/workflows/e2e.yml`）でも自動実行されます。
