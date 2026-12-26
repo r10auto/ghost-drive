@@ -1,13 +1,17 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import type { DriveRoute } from '../types/drive'
+import type { Destination, DriveRoute, LatLng } from '../types/drive'
 import { getInterpolatedPosition } from '../logic/ghostEngine'
 
 interface MapViewProps {
   currentRoute: DriveRoute
   ghostRoute: DriveRoute
   elapsedSeconds: number
+  destination?: Destination | null
+  /** true の間、地図タップで目的地を指定できる */
+  pickingDestination?: boolean
+  onMapClick?: (point: LatLng) => void
 }
 
 function markerIcon(className: string, label: string) {
@@ -19,13 +23,18 @@ function markerIcon(className: string, label: string) {
   })
 }
 
-export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewProps) {
+export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, pickingDestination, onMapClick }: MapViewProps) {
   const mapElement = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const currentMarker = useRef<L.Marker | null>(null)
   const ghostMarker = useRef<L.Marker | null>(null)
   const currentPolyline = useRef<L.Polyline | null>(null)
   const ghostPolyline = useRef<L.Polyline | null>(null)
+  const destinationMarker = useRef<L.Marker | null>(null)
+  const clickHandler = useRef(onMapClick)
+  clickHandler.current = onMapClick
+  const picking = useRef(pickingDestination)
+  picking.current = pickingDestination
 
   // 地図の生成は一度だけ
   useEffect(() => {
@@ -38,6 +47,11 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
       maxZoom: 19,
     }).addTo(map.current)
     L.control.zoom({ position: 'topleft' }).addTo(map.current)
+    map.current.on('click', (event: L.LeafletMouseEvent) => {
+      if (picking.current) {
+        clickHandler.current?.({ lat: event.latlng.lat, lng: event.latlng.lng })
+      }
+    })
   }, [])
 
   // 表示ルートが変わったら全体が見えるよう合わせる（記録中のライブルートでは動かさない）
@@ -112,6 +126,20 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
       }).addTo(map.current)
     }
   }, [currentRoute, ghostRoute, elapsedSeconds])
+
+  useEffect(() => {
+    if (!map.current) return
+    if (destinationMarker.current) {
+      destinationMarker.current.remove()
+      destinationMarker.current = null
+    }
+    if (destination) {
+      destinationMarker.current = L.marker([destination.lat, destination.lng], {
+        icon: markerIcon('marker-destination', 'GOAL'),
+        zIndexOffset: 1100,
+      }).addTo(map.current)
+    }
+  }, [destination])
 
   return <div ref={mapElement} className="map-view" aria-label="走行ルート地図" />
 }

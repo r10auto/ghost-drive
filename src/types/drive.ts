@@ -31,3 +31,10 @@ export interface DriveSession {
 /** 再生・ゴースト比較の対象ルート。セッションそのものを使う */
 export type DriveRoute = DriveSession
 
+
+/** 保存済みの目的地 */
+export interface Destination extends LatLng {
+  id: string
+  name: string
+  createdAt: string
+}
