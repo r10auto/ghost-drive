@@ -8,6 +8,7 @@ import { mockRoutes } from './data/mockRoutes'
 import { usePlayback } from './hooks/usePlayback'
 import { useSessions } from './hooks/useSessions'
 import { useDestinations } from './hooks/useDestinations'
+import { useCurrentLocation } from './hooks/useCurrentLocation'
 import { calculateTotalDistance } from './logic/geo'
 import { calculateDelta, getInterpolatedPosition } from './logic/ghostEngine'
 import {
@@ -66,6 +67,7 @@ export default function App() {
 
   const { destinations, destination, selectedId, select, addDestination, removeDestination } =
     useDestinations()
+  const currentLocation = useCurrentLocation()
   const playback = usePlayback(endSeconds, isRecording)
   const { elapsedSeconds, setElapsedSeconds } = playback
   const currentPosition = getInterpolatedPosition(currentRoute, elapsedSeconds)
@@ -162,6 +164,9 @@ export default function App() {
         ghostRoute={ghostRoute}
         elapsedSeconds={elapsedSeconds}
         destination={destination}
+        currentLocation={currentLocation.position}
+        currentLocationAccuracyM={currentLocation.accuracyM}
+        isRecording={isRecording}
         pickingDestination={pickingDestination}
         onMapClick={(point) => {
           setPendingPoint(point)
@@ -200,6 +205,26 @@ export default function App() {
         <button type="button" onClick={() => setDestinationPanelOpen(true)}>
           目的地一覧
         </button>
+        {currentLocation.status === 'loading' && (
+          <span className="status-message" role="status">
+            現在地を取得中…
+          </span>
+        )}
+        {currentLocation.status === 'available' && !isRecording && (
+          <span className="status-message" role="status">
+            現在地を表示中
+          </span>
+        )}
+        {currentLocation.status === 'unavailable' && (
+          <span className="status-message warning-message" role="alert">
+            現在地を取得できませんでした。位置情報の許可を確認してください
+          </span>
+        )}
+        {currentRoute.source === 'mock' && (
+          <span className="status-message sample-message">
+            青いルートはサンプル（モック）です
+          </span>
+        )}
         {destination && (
           <span className="status-message">
             目的地: {destination.name}

@@ -558,3 +558,6 @@ button {
 .destination-pending button, .drawer > button { padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(156,190,220,.3); background: #287fd8; color: #fff; font-weight: 800; cursor: pointer; }
 .session-actions button:disabled { opacity: .4; cursor: not-allowed; }
 .session-controls { flex-wrap: wrap; }
+
+.marker-current-location { background: #1e8449; font-size: 8px; }
+.sample-message { padding: 2px 8px; border: 1px solid rgba(156,190,220,.35); border-radius: 999px; background: rgba(7,16,29,.85); font-weight: 700; }
