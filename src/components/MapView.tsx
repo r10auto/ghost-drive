@@ -41,12 +41,15 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
 
     L.control.zoom({ position: 'topleft' }).addTo(map.current)
 
-    const bounds = L.latLngBounds([
+    const coordinates = [
       ...currentRoute.points.map((point) => [point.lat, point.lng] as [number, number]),
       ...ghostRoute.points.map((point) => [point.lat, point.lng] as [number, number]),
-    ])
-    map.current.fitBounds(bounds, { padding: [36, 36] })
-  }, [currentRoute, ghostRoute])
+    ]
+    if (coordinates.length > 0) {
+      map.current.fitBounds(L.latLngBounds(coordinates), { padding: [36, 36] })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentRoute.id, ghostRoute.id])
 
   useEffect(() => {
     if (!map.current) return

@@ -392,3 +392,159 @@ button {
     top: 152px;
   }
 }
+
+.session-controls {
+  position: absolute;
+  z-index: 500;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 150px);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: min(720px, calc(100% - 24px));
+  transform: translateX(-50%);
+}
+
+.session-controls button {
+  border: 1px solid rgba(156, 190, 220, 0.2);
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: #eff7ff;
+  background: rgba(7, 16, 29, 0.94);
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.record-button {
+  background: #c0392b !important;
+}
+
+.record-button.recording {
+  background: #e67e22 !important;
+}
+
+.status-message {
+  font-size: 12px;
+  color: #cbd9e8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(420px, 100%);
+  height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+  background: #0b1828;
+  color: #eff7ff;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-header button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  cursor: pointer;
+}
+
+.import-button {
+  display: inline-block;
+  margin: 8px 0 12px;
+  padding: 8px 12px;
+  border: 1px solid rgba(156, 190, 220, 0.3);
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.import-button input {
+  display: none;
+}
+
+.session-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-item {
+  padding: 12px;
+  border: 1px solid rgba(156, 190, 220, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.session-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.source-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.source-mock {
+  background: #34495e;
+}
+
+.source-recorded {
+  background: #1e8449;
+}
+
+.session-detail {
+  margin: 6px 0 10px;
+  font-size: 12px;
+  color: #aebfd2;
+}
+
+.session-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.session-actions button {
+  border: 1px solid rgba(156, 190, 220, 0.25);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: #eff7ff;
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.session-actions button.active-current {
+  background: #287fd8;
+}
+
+.session-actions button.active-ghost {
+  background: #ff695f;
+}
+
+@media (max-width: 560px) {
+  .session-controls {
+    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 190px);
+    width: calc(100% - 16px);
+  }
+}

@@ -1,6 +1,6 @@
 import type { DriveRoute, TrackPoint } from '../types/drive'
 
-function haversineMeters(a: TrackPoint, b: TrackPoint): number {
+export function haversineMeters(a: TrackPoint, b: TrackPoint): number {
   const earthRadius = 6371000
   const lat1 = (a.lat * Math.PI) / 180
   const lat2 = (b.lat * Math.PI) / 180
@@ -13,7 +13,7 @@ function haversineMeters(a: TrackPoint, b: TrackPoint): number {
 }
 
 function getPointAtElapsed(route: DriveRoute, elapsedSeconds: number): TrackPoint {
-  const clamped = Math.max(0, Math.min(elapsedSeconds, route.durationSeconds))
+  const clamped = Math.max(0, Math.min(elapsedSeconds, route.totalDurationSec))
   const points = route.points
 
   if (clamped <= points[0].elapsedSeconds) return points[0]
@@ -47,8 +47,8 @@ function getRouteLength(route: DriveRoute): number {
 }
 
 export function getRouteProgress(route: DriveRoute, elapsedSeconds: number): number {
-  if (route.durationSeconds <= 0) return 0
-  return Math.max(0, Math.min(1, elapsedSeconds / route.durationSeconds))
+  if (route.totalDurationSec <= 0) return 0
+  return Math.max(0, Math.min(1, elapsedSeconds / route.totalDurationSec))
 }
 
 export function getPositionAtProgress(route: DriveRoute, progress: number): TrackPoint {
@@ -93,7 +93,7 @@ export function elapsedSecondsForProgress(route: DriveRoute, progress: number): 
     travelled += segmentLength
   }
 
-  return route.durationSeconds
+  return route.totalDurationSec
 }
 
 export function calculateDelta(
@@ -111,4 +111,12 @@ export function getInterpolatedPosition(
   elapsedSeconds: number,
 ): TrackPoint {
   return getPointAtElapsed(route, elapsedSeconds)
+}
+
+export function calculateTotalDistance(points: TrackPoint[]): number {
+  let length = 0
+  for (let index = 1; index < points.length; index += 1) {
+    length += haversineMeters(points[index - 1], points[index])
+  }
+  return length
 }

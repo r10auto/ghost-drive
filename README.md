@@ -53,8 +53,9 @@ src/
 │   └── drive.ts           # TrackPoint, DriveSession 等の型定義
 ├── data/
 │   └── mockRoutes.ts      # 比較用の2つのダミールートデータ
-├── storage/
-│   └── driveStorage.ts    # localStorage対応のセッション保存インターフェース
+├── services/
+│   ├── gpsRecorder.ts     # GPS記録（watchPosition・ノイズフィルタ・Wake Lock）
+│   └── driveStorage.ts    # localStorage永続化・JSONダウンロード/インポート
 ├── logic/
 │   └── ghostEngine.ts     # 線形補間・進捗率・タイム差(Delta)計算ロジック
 ├── components/
@@ -78,3 +79,11 @@ npm run test:e2e:ui               # UIモードで実行
 ```
 
 push / PR 時には GitHub Actions（`.github/workflows/e2e.yml`）でも自動実行されます。
+
+
+## 実走行GPS記録
+
+- 「記録開始」で `navigator.geolocation.watchPosition`（高精度）による記録を開始し、「記録停止」で自動保存します。精度40m超の点と直前点から5m未満の点は間引きます。記録中は Screen Wake Lock で画面消灯を抑止します（非対応環境では無視）。
+- 保存先は `localStorage`（将来 IndexedDB に差し替え可能な async インターフェース）。リロード後もセッションは保持されます。
+- 「セッション一覧」からモック／実走行の区別・日時・距離・所要時間を確認し、任意のセッションを再生ルート（青）／ゴースト（赤）に選択できます。実走行セッションは名前変更・削除・JSONダウンロードができ、JSONファイルのインポートも可能です。
+- 記録中も選択中のゴーストが地図上に並走表示され、タイム差（Delta）が可視化されます。

@@ -1,0 +1,113 @@
+import type { DriveSession } from '../types/drive'
+
+interface SessionDrawerProps {
+  open: boolean
+  sessions: DriveSession[]
+  currentRouteId: string
+  ghostRouteId: string
+  onClose: () => void
+  onSelectCurrent: (id: string) => void
+  onSelectGhost: (id: string) => void
+  onDelete: (session: DriveSession) => void
+  onRename: (session: DriveSession) => void
+  onDownload: (session: DriveSession) => void
+  onImport: (file: File) => void
+}
+
+function formatDuration(seconds: number) {
+  const minutes = Math.floor(seconds / 60)
+  const secs = Math.round(seconds % 60)
+  return minutes > 0 ? `${minutes}分${secs}秒` : `${secs}秒`
+}
+
+function formatDistance(meters: number) {
+  return meters >= 1000 ? `${(meters / 1000).toFixed(1)}km` : `${Math.round(meters)}m`
+}
+
+export function SessionDrawer({
+  open,
+  sessions,
+  currentRouteId,
+  ghostRouteId,
+  onClose,
+  onSelectCurrent,
+  onSelectGhost,
+  onDelete,
+  onRename,
+  onDownload,
+  onImport,
+}: SessionDrawerProps) {
+  if (!open) return null
+
+  return (
+    <div className="drawer-backdrop" role="dialog" aria-label="保存済みセッション一覧">
+      <div className="drawer">
+        <div className="drawer-header">
+          <h2>セッション一覧</h2>
+          <button type="button" onClick={onClose} aria-label="閉じる">
+            ✕
+          </button>
+        </div>
+        <label className="import-button">
+          JSONをインポート
+          <input
+            type="file"
+            accept="application/json"
+            aria-label="JSONをインポート"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) onImport(file)
+              event.target.value = ''
+            }}
+          />
+        </label>
+        <ul className="session-list">
+          {sessions.map((session) => (
+            <li key={session.id} className="session-item">
+              <div className="session-meta">
+                <strong>{session.name}</strong>
+                <span className={`source-badge source-${session.source}`}>
+                  {session.source === 'mock' ? 'モック' : '実走行'}
+                </span>
+              </div>
+              <div className="session-detail">
+                {new Date(session.createdAt).toLocaleString('ja-JP')}・
+                {formatDistance(session.totalDistanceM)}・
+                {formatDuration(session.totalDurationSec)}
+              </div>
+              <div className="session-actions">
+                <button
+                  type="button"
+                  className={currentRouteId === session.id ? 'active-current' : ''}
+                  onClick={() => onSelectCurrent(session.id)}
+                >
+                  再生ルート（青）に設定
+                </button>
+                <button
+                  type="button"
+                  className={ghostRouteId === session.id ? 'active-ghost' : ''}
+                  onClick={() => onSelectGhost(session.id)}
+                >
+                  ゴースト（赤）に設定
+                </button>
+                <button type="button" onClick={() => onDownload(session)}>
+                  JSONダウンロード
+                </button>
+                {session.source === 'recorded' && (
+                  <>
+                    <button type="button" onClick={() => onRename(session)}>
+                      名前変更
+                    </button>
+                    <button type="button" onClick={() => onDelete(session)}>
+                      削除
+                    </button>
+                  </>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  )
+}
