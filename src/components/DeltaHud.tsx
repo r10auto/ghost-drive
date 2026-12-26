@@ -1,0 +1,77 @@
+import type { DriveRoute } from '../types/drive'
+import { getRouteProgress } from '../logic/ghostEngine'
+
+interface DeltaHudProps {
+  elapsedSeconds: number
+  deltaSeconds: number
+  currentRoute: DriveRoute
+  ghostRoute: DriveRoute
+}
+
+function formatTime(seconds: number) {
+  const safeSeconds = Math.max(0, Math.floor(seconds))
+  const hours = Math.floor(safeSeconds / 3600)
+  const minutes = Math.floor((safeSeconds % 3600) / 60)
+  const secs = safeSeconds % 60
+  if (hours > 0) {
+    return `${hours}:${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  }
+  return `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
+function formatDelta(seconds: number) {
+  const absolute = Math.round(Math.abs(seconds))
+  const minutes = Math.floor(absolute / 60)
+  const secs = absolute % 60
+  const value = minutes > 0 ? `+${minutes}m ${secs}s` : `+${secs}s`
+  if (seconds < 0) return value.replace('+', '-')
+  return seconds === 0 ? '±0s' : value
+}
+
+export function DeltaHud({
+  elapsedSeconds,
+  deltaSeconds,
+  currentRoute,
+  ghostRoute,
+}: DeltaHudProps) {
+  const currentProgress = getRouteProgress(currentRoute, elapsedSeconds)
+  const ghostProgress = getRouteProgress(ghostRoute, elapsedSeconds)
+
+  return (
+    <div className="hud">
+      <div className="hud-top">
+        <div className="elapsed">
+          <span>経過時間</span>
+          <strong>{formatTime(elapsedSeconds)}</strong>
+        </div>
+        <div className={`delta delta-${deltaSeconds >= 0 ? 'lead' : 'behind'}`}>
+          <span>タイム差</span>
+          <strong>{formatDelta(deltaSeconds)}</strong>
+          <small>{deltaSeconds >= 0 ? 'リード' : '遅れ'}</small>
+        </div>
+      </div>
+      <div className="progress-list">
+        <div className="progress-row">
+          <div className="progress-label">
+            <span className="route-dot route-dot-current" />
+            <span>{currentRoute.shortName}</span>
+            <b>{Math.round(currentProgress * 100)}%</b>
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill progress-current" style={{ width: `${currentProgress * 100}%` }} />
+          </div>
+        </div>
+        <div className="progress-row">
+          <div className="progress-label">
+            <span className="route-dot route-dot-ghost" />
+            <span>{ghostRoute.shortName} ゴースト</span>
+            <b>{Math.round(ghostProgress * 100)}%</b>
+          </div>
+          <div className="progress-track">
+            <div className="progress-fill progress-ghost" style={{ width: `${ghostProgress * 100}%` }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
