@@ -8,7 +8,7 @@ interface PlaybackBarProps {
   onToggle: () => void
   onReset: () => void
   onSpeedChange: (speed: 1 | 5 | 10 | 20) => void
-  onGhostRouteChange: (routeId: DriveRoute['id']) => void
+  onGhostRouteChange: (routeId: string) => void
 }
 
 export function PlaybackBar({

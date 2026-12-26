@@ -1,22 +1,33 @@
 import type { DriveRoute, TrackPoint } from '../types/drive'
+import { calculateTotalDistance } from '../logic/ghostEngine'
 
 type Coordinate = readonly [number, number]
 
 function makeRoute(
-  id: DriveRoute['id'],
+  id: string,
   name: string,
   shortName: string,
   description: string,
-  durationSeconds: number,
+  totalDurationSec: number,
   coordinates: readonly Coordinate[],
 ): DriveRoute {
   const points: TrackPoint[] = coordinates.map(([lat, lng], index) => ({
     lat,
     lng,
-    elapsedSeconds: (durationSeconds * index) / (coordinates.length - 1),
+    elapsedSeconds: (totalDurationSec * index) / (coordinates.length - 1),
   }))
 
-  return { id, name, shortName, description, durationSeconds, points }
+  return {
+    id,
+    name,
+    shortName,
+    description,
+    source: 'mock',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    totalDurationSec,
+    totalDistanceM: calculateTotalDistance(points),
+    points,
+  }
 }
 
 const routeACoordinates: readonly Coordinate[] = [
