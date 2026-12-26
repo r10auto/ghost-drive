@@ -1,5 +1,5 @@
 import type { DriveRoute, TrackPoint } from '../types/drive'
-import { calculateTotalDistance } from '../logic/ghostEngine'
+import { calculateTotalDistance } from '../logic/geo'
 
 type Coordinate = readonly [number, number]
 

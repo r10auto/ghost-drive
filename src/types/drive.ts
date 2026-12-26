@@ -1,6 +1,9 @@
-export interface TrackPoint {
+export interface LatLng {
   lat: number
   lng: number
+}
+
+export interface TrackPoint extends LatLng {
   elapsedSeconds: number
   /** GPSが返す速度 (m/s)。モックや取得できない場合は undefined */
   speedMps?: number
@@ -28,10 +31,3 @@ export interface DriveSession {
 /** 再生・ゴースト比較の対象ルート。セッションそのものを使う */
 export type DriveRoute = DriveSession
 
-export interface PlaybackState {
-  currentRouteId: string
-  ghostRouteId: string
-  elapsedSeconds: number
-  speed: 1 | 5 | 10 | 20
-  isPlaying: boolean
-}
