@@ -1,4 +1,5 @@
-import type { DriveSession } from '../types/drive'
+import type { Destination, DriveSession } from '../types/drive'
+import { GHOST_CANDIDATE_RADIUS_M, isGhostCandidate } from '../logic/destination'
 
 interface SessionDrawerProps {
   open: boolean
@@ -12,6 +13,7 @@ interface SessionDrawerProps {
   onRename: (session: DriveSession) => void
   onDownload: (session: DriveSession) => void
   onImport: (file: File) => void
+  destination?: Destination | null
 }
 
 function formatDuration(seconds: number) {
@@ -36,6 +38,7 @@ export function SessionDrawer({
   onRename,
   onDownload,
   onImport,
+  destination,
 }: SessionDrawerProps) {
   if (!open) return null
 
@@ -69,6 +72,12 @@ export function SessionDrawer({
                 <span className={`source-badge source-${session.source}`}>
                   {session.source === 'mock' ? 'モック' : '実走行'}
                 </span>
+                {destination &&
+                  (isGhostCandidate(session, destination) ? (
+                    <span className="source-badge source-candidate">ゴースト候補</span>
+                  ) : (
+                    <span className="source-badge source-mismatch">目的地が違います</span>
+                  ))}
               </div>
               <div className="session-detail">
                 {new Date(session.createdAt).toLocaleString('ja-JP')}・
@@ -86,6 +95,12 @@ export function SessionDrawer({
                 <button
                   type="button"
                   className={ghostRouteId === session.id ? 'active-ghost' : ''}
+                  disabled={!!destination && !isGhostCandidate(session, destination)}
+                  title={
+                    destination && !isGhostCandidate(session, destination)
+                      ? `終点が目的地から${GHOST_CANDIDATE_RADIUS_M}m以上離れているため比較できません`
+                      : undefined
+                  }
                   onClick={() => onSelectGhost(session.id)}
                 >
                   ゴースト（赤）に設定

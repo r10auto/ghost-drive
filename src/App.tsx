@@ -3,18 +3,32 @@ import { DeltaHud } from './components/DeltaHud'
 import { MapView } from './components/MapView'
 import { PlaybackBar } from './components/PlaybackBar'
 import { SessionDrawer } from './components/SessionDrawer'
+import { DestinationPanel } from './components/DestinationPanel'
 import { mockRoutes } from './data/mockRoutes'
 import { usePlayback } from './hooks/usePlayback'
 import { useSessions } from './hooks/useSessions'
+import { useDestinations } from './hooks/useDestinations'
+import { useCurrentLocation } from './hooks/useCurrentLocation'
 import { calculateTotalDistance } from './logic/geo'
-import { calculateDelta } from './logic/ghostEngine'
+import { calculateDelta, getInterpolatedPosition } from './logic/ghostEngine'
+import {
+  ARRIVAL_RADIUS_M,
+  calculateDeltaToDestination,
+  distanceToDestination,
+  ghostElapsedAtRemaining,
+  isGhostCandidate,
+} from './logic/destination'
 import { startGpsRecording, type GpsRecorder } from './services/gpsRecorder'
 import { downloadSessionJson } from './services/driveStorage'
-import type { DriveSession, TrackPoint } from './types/drive'
+import type { DriveSession, LatLng, TrackPoint } from './types/drive'
 
 export default function App() {
   const [message, setMessage] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [destinationPanelOpen, setDestinationPanelOpen] = useState(false)
+  const [pickingDestination, setPickingDestination] = useState(false)
+  const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
+  const arrivedRef = useRef(false)
   const [isRecording, setIsRecording] = useState(false)
   const [recordedPoints, setRecordedPoints] = useState<TrackPoint[]>([])
   const recorder = useRef<GpsRecorder | null>(null)
@@ -51,9 +65,19 @@ export default function App() {
   const currentRoute = liveRoute ?? selectedCurrentRoute
   const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
 
+  const { destinations, destination, selectedId, select, addDestination, removeDestination } =
+    useDestinations()
+  const currentLocation = useCurrentLocation()
   const playback = usePlayback(endSeconds, isRecording)
   const { elapsedSeconds, setElapsedSeconds } = playback
-  const deltaSeconds = calculateDelta(currentRoute, ghostRoute, elapsedSeconds)
+  const currentPosition = getInterpolatedPosition(currentRoute, elapsedSeconds)
+  const deltaToDestination = destination
+    ? calculateDeltaToDestination(currentPosition, ghostRoute, elapsedSeconds, destination)
+    : null
+  const deltaSeconds =
+    deltaToDestination ?? calculateDelta(currentRoute, ghostRoute, elapsedSeconds)
+  const ghostMismatch = !!destination && !isGhostCandidate(ghostRoute, destination)
+  const remainingM = destination ? distanceToDestination(currentPosition, destination) : null
 
   // 記録中の経過時間
   useEffect(() => {
@@ -64,7 +88,23 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [isRecording, setElapsedSeconds])
 
+  // 到達判定: 一度目的地から離れた状態を経て、半径内に入ったら自動停止
+  useEffect(() => {
+    if (!isRecording || !destination || arrivedRef.current) return
+    if (recordedPoints.length < 2) return
+    const last = recordedPoints[recordedPoints.length - 1]
+    const wasAway = recordedPoints.some(
+      (point) => distanceToDestination(point, destination) > ARRIVAL_RADIUS_M * 2,
+    )
+    if (wasAway && distanceToDestination(last, destination) <= ARRIVAL_RADIUS_M) {
+      arrivedRef.current = true
+      void stopRecording(true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRecording, destination, recordedPoints])
+
   const startRecording = () => {
+    arrivedRef.current = false
     playback.setIsPlaying(false)
     setElapsedSeconds(0)
     setRecordedPoints([])
@@ -77,7 +117,7 @@ export default function App() {
     })
   }
 
-  const stopRecording = async () => {
+  const stopRecording = async (arrived = false) => {
     recorder.current?.stop()
     recorder.current = null
     setIsRecording(false)
@@ -103,7 +143,18 @@ export default function App() {
     await saveSession(session)
     setCurrentRouteId(session.id)
     setElapsedSeconds(0)
-    setMessage(`セッションを保存しました: ${name}`)
+    if (arrived && destination) {
+      const ghostArrival = ghostElapsedAtRemaining(ghostRoute, destination, ARRIVAL_RADIUS_M)
+      const finalDelta =
+        ghostArrival === null ? null : Math.round(ghostArrival - session.totalDurationSec)
+      setMessage(
+        finalDelta === null
+          ? `目的地に到達しました。セッションを保存しました: ${name}`
+          : `目的地に到達しました。最終タイム差は${finalDelta >= 0 ? '+' : ''}${finalDelta}秒です`,
+      )
+    } else {
+      setMessage(`セッションを保存しました: ${name}`)
+    }
   }
 
   return (
@@ -112,6 +163,16 @@ export default function App() {
         currentRoute={currentRoute}
         ghostRoute={ghostRoute}
         elapsedSeconds={elapsedSeconds}
+        destination={destination}
+        currentLocation={currentLocation.position}
+        currentLocationAccuracyM={currentLocation.accuracyM}
+        isRecording={isRecording}
+        pickingDestination={pickingDestination}
+        onMapClick={(point) => {
+          setPendingPoint(point)
+          setPickingDestination(false)
+          setDestinationPanelOpen(true)
+        }}
       />
       <DeltaHud
         elapsedSeconds={elapsedSeconds}
@@ -132,6 +193,49 @@ export default function App() {
         <button type="button" onClick={() => setDrawerOpen(true)}>
           セッション一覧
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setPickingDestination(true)
+            setMessage('地図をタップして目的地を指定してください')
+          }}
+        >
+          目的地設定
+        </button>
+        <button type="button" onClick={() => setDestinationPanelOpen(true)}>
+          目的地一覧
+        </button>
+        {currentLocation.status === 'loading' && (
+          <span className="status-message" role="status">
+            現在地を取得中…
+          </span>
+        )}
+        {currentLocation.status === 'available' && !isRecording && (
+          <span className="status-message" role="status">
+            現在地を表示中
+          </span>
+        )}
+        {currentLocation.status === 'unavailable' && (
+          <span className="status-message warning-message" role="alert">
+            現在地を取得できませんでした。位置情報の許可を確認してください
+          </span>
+        )}
+        {currentRoute.source === 'mock' && (
+          <span className="status-message sample-message">
+            青いルートはサンプル（モック）です
+          </span>
+        )}
+        {destination && (
+          <span className="status-message">
+            目的地: {destination.name}
+            {remainingM !== null && `（残り${Math.round(remainingM)}m）`}
+          </span>
+        )}
+        {ghostMismatch && (
+          <span className="status-message warning-message" role="alert">
+            選択中のゴーストは目的地が違うため、タイム差は参考値です
+          </span>
+        )}
         {message && (
           <span className="status-message" role="status">
             {message}
@@ -166,6 +270,26 @@ export default function App() {
         onRename={(session) => void handleRename(session)}
         onDownload={downloadSessionJson}
         onImport={(file) => void handleImport(file)}
+        destination={destination}
+      />
+      <DestinationPanel
+        open={destinationPanelOpen}
+        destinations={destinations}
+        selectedId={selectedId}
+        pendingPoint={pendingPoint}
+        onClose={() => setDestinationPanelOpen(false)}
+        onSavePending={(name) => {
+          if (!pendingPoint) return
+          void addDestination(name, pendingPoint).then((created) => {
+            setPendingPoint(null)
+            setMessage(`目的地を設定しました: ${created.name}`)
+          })
+        }}
+        onSelect={(id) => {
+          select(id)
+          setDestinationPanelOpen(false)
+        }}
+        onDelete={(target) => void removeDestination(target)}
       />
     </main>
   )

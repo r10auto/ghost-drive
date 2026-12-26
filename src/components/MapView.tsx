@@ -1,13 +1,23 @@
 import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import type { DriveRoute } from '../types/drive'
+import type { Destination, DriveRoute, LatLng } from '../types/drive'
 import { getInterpolatedPosition } from '../logic/ghostEngine'
 
 interface MapViewProps {
   currentRoute: DriveRoute
   ghostRoute: DriveRoute
   elapsedSeconds: number
+  destination?: Destination | null
+  /** 取得できた現在地。null の間は現在地マーカーを出さない */
+  currentLocation?: LatLng | null
+  /** 現在地の水平精度 (m) */
+  currentLocationAccuracyM?: number | null
+  /** 記録中は記録軌跡（YOU）と重なるため現在地マーカーを隠す */
+  isRecording?: boolean
+  /** true の間、地図タップで目的地を指定できる */
+  pickingDestination?: boolean
+  onMapClick?: (point: LatLng) => void
 }
 
 function markerIcon(className: string, label: string) {
@@ -19,13 +29,21 @@ function markerIcon(className: string, label: string) {
   })
 }
 
-export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewProps) {
+export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, isRecording, pickingDestination, onMapClick }: MapViewProps) {
   const mapElement = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const currentMarker = useRef<L.Marker | null>(null)
   const ghostMarker = useRef<L.Marker | null>(null)
   const currentPolyline = useRef<L.Polyline | null>(null)
   const ghostPolyline = useRef<L.Polyline | null>(null)
+  const destinationMarker = useRef<L.Marker | null>(null)
+  const currentLocationMarker = useRef<L.Marker | null>(null)
+  const currentLocationCircle = useRef<L.Circle | null>(null)
+  const centeredOnCurrentLocation = useRef(false)
+  const clickHandler = useRef(onMapClick)
+  clickHandler.current = onMapClick
+  const picking = useRef(pickingDestination)
+  picking.current = pickingDestination
 
   // 地図の生成は一度だけ
   useEffect(() => {
@@ -38,6 +56,11 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
       maxZoom: 19,
     }).addTo(map.current)
     L.control.zoom({ position: 'topleft' }).addTo(map.current)
+    map.current.on('click', (event: L.LeafletMouseEvent) => {
+      if (picking.current) {
+        clickHandler.current?.({ lat: event.latlng.lat, lng: event.latlng.lng })
+      }
+    })
   }, [])
 
   // 表示ルートが変わったら全体が見えるよう合わせる（記録中のライブルートでは動かさない）
@@ -112,6 +135,61 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
       }).addTo(map.current)
     }
   }, [currentRoute, ghostRoute, elapsedSeconds])
+
+  // 現在地マーカーと精度円。初回取得時だけ地図中心を現在地に合わせる
+  // （その後の移動や再生で地図が勝手に動かないようにする）
+  useEffect(() => {
+    if (!map.current) return
+    if (!currentLocation || isRecording) {
+      currentLocationMarker.current?.remove()
+      currentLocationMarker.current = null
+      currentLocationCircle.current?.remove()
+      currentLocationCircle.current = null
+      return
+    }
+    const latLng: [number, number] = [currentLocation.lat, currentLocation.lng]
+    if (currentLocationMarker.current) {
+      currentLocationMarker.current.setLatLng(latLng)
+    } else {
+      currentLocationMarker.current = L.marker(latLng, {
+        icon: markerIcon('marker-current-location', '現在地'),
+        title: '現在地',
+        zIndexOffset: 1200,
+      }).addTo(map.current)
+    }
+    if (currentLocationAccuracyM) {
+      if (currentLocationCircle.current) {
+        currentLocationCircle.current.setLatLng(latLng)
+        currentLocationCircle.current.setRadius(currentLocationAccuracyM)
+      } else {
+        currentLocationCircle.current = L.circle(latLng, {
+          radius: currentLocationAccuracyM,
+          color: '#64e3a4',
+          weight: 1,
+          fillColor: '#64e3a4',
+          fillOpacity: 0.15,
+        }).addTo(map.current)
+      }
+    }
+    if (!centeredOnCurrentLocation.current) {
+      centeredOnCurrentLocation.current = true
+      map.current.setView(latLng, Math.max(map.current.getZoom() || 0, 15))
+    }
+  }, [currentLocation, currentLocationAccuracyM, isRecording])
+
+  useEffect(() => {
+    if (!map.current) return
+    if (destinationMarker.current) {
+      destinationMarker.current.remove()
+      destinationMarker.current = null
+    }
+    if (destination) {
+      destinationMarker.current = L.marker([destination.lat, destination.lng], {
+        icon: markerIcon('marker-destination', 'GOAL'),
+        zIndexOffset: 1100,
+      }).addTo(map.current)
+    }
+  }, [destination])
 
   return <div ref={mapElement} className="map-view" aria-label="走行ルート地図" />
 }
