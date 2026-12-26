@@ -39,7 +39,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
       maxZoom: 19,
     }).addTo(map.current)
 
-    L.control.zoom({ position: 'bottomright' }).addTo(map.current)
+    L.control.zoom({ position: 'topleft' }).addTo(map.current)
 
     const bounds = L.latLngBounds([
       ...currentRoute.points.map((point) => [point.lat, point.lng] as [number, number]),
