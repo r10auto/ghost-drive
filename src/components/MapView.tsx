@@ -27,20 +27,26 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
   const currentPolyline = useRef<L.Polyline | null>(null)
   const ghostPolyline = useRef<L.Polyline | null>(null)
 
+  // 地図の生成は一度だけ
   useEffect(() => {
     if (!mapElement.current || map.current) return
-
     map.current = L.map(mapElement.current, {
       zoomControl: false,
       attributionControl: false,
     })
-
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
     }).addTo(map.current)
-
     L.control.zoom({ position: 'topleft' }).addTo(map.current)
+  }, [])
 
+  // 表示ルートが変わったら全体が見えるよう合わせる（記録中のライブルートでは動かさない）
+  const fitKey = `${currentRoute.id}:${ghostRoute.id}`
+  const lastFitKey = useRef('')
+  useEffect(() => {
+    if (!map.current || currentRoute.id === 'recording-live') return
+    if (lastFitKey.current === fitKey) return
+    lastFitKey.current = fitKey
     const coordinates = [
       ...currentRoute.points.map((point) => [point.lat, point.lng] as [number, number]),
       ...ghostRoute.points.map((point) => [point.lat, point.lng] as [number, number]),
@@ -49,7 +55,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds }: MapViewPro
       map.current.fitBounds(L.latLngBounds(coordinates), { padding: [36, 36] })
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentRoute.id, ghostRoute.id])
+  }, [fitKey])
 
   useEffect(() => {
     if (!map.current) return

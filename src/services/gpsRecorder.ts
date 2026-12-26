@@ -1,5 +1,5 @@
 import type { TrackPoint } from '../types/drive'
-import { haversineMeters } from '../logic/ghostEngine'
+import { haversineMeters } from '../logic/geo'
 
 export interface GpsRecorderHandlers {
   onPoint: (point: TrackPoint) => void

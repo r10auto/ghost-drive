@@ -1,50 +1,38 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { DeltaHud } from './components/DeltaHud'
 import { MapView } from './components/MapView'
 import { PlaybackBar } from './components/PlaybackBar'
 import { SessionDrawer } from './components/SessionDrawer'
 import { mockRoutes } from './data/mockRoutes'
-import { calculateDelta, calculateTotalDistance } from './logic/ghostEngine'
+import { usePlayback } from './hooks/usePlayback'
+import { useSessions } from './hooks/useSessions'
+import { calculateTotalDistance } from './logic/geo'
+import { calculateDelta } from './logic/ghostEngine'
 import { startGpsRecording, type GpsRecorder } from './services/gpsRecorder'
-import {
-  deleteRecordedSession,
-  downloadSessionJson,
-  importSessionJson,
-  listRecordedSessions,
-  renameRecordedSession,
-  saveRecordedSession,
-} from './services/driveStorage'
+import { downloadSessionJson } from './services/driveStorage'
 import type { DriveSession, TrackPoint } from './types/drive'
 
 export default function App() {
-  const [recordedSessions, setRecordedSessions] = useState<DriveSession[]>([])
-  const [currentRouteId, setCurrentRouteId] = useState(mockRoutes[0].id)
-  const [ghostRouteId, setGhostRouteId] = useState(mockRoutes[1].id)
-  const [elapsedSeconds, setElapsedSeconds] = useState(0)
-  const [isPlaying, setIsPlaying] = useState(false)
-  const [speed, setSpeed] = useState<1 | 5 | 10 | 20>(1)
+  const [message, setMessage] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [recordedPoints, setRecordedPoints] = useState<TrackPoint[]>([])
-  const [message, setMessage] = useState('')
-  const animationFrame = useRef<number | null>(null)
-  const previousTimestamp = useRef<number | null>(null)
   const recorder = useRef<GpsRecorder | null>(null)
   const recordingStartedAt = useRef(0)
 
-  const sessions = useMemo(
-    () => [...recordedSessions, ...mockRoutes],
-    [recordedSessions],
-  )
-
-  useEffect(() => {
-    void listRecordedSessions().then(setRecordedSessions)
-  }, [])
-
-  const selectedCurrentRoute =
-    sessions.find((session) => session.id === currentRouteId) ?? mockRoutes[0]
-  const ghostRoute =
-    sessions.find((session) => session.id === ghostRouteId) ?? mockRoutes[1]
+  const {
+    sessions,
+    currentRoute: selectedCurrentRoute,
+    ghostRoute,
+    currentRouteId,
+    ghostRouteId,
+    setCurrentRouteId,
+    setGhostRouteId,
+    saveSession,
+    handleDelete,
+    handleRename,
+    handleImport,
+  } = useSessions(setMessage)
 
   // 記録中は記録中の軌跡を再生ルート（青）として並走表示する
   const liveRoute: DriveSession | null =
@@ -55,47 +43,17 @@ export default function App() {
           shortName: '記録中',
           source: 'recorded',
           createdAt: new Date(recordingStartedAt.current).toISOString(),
-          totalDurationSec: Math.max(elapsedSeconds, 1),
+          totalDurationSec: Math.max(recordedPoints[recordedPoints.length - 1].elapsedSeconds, 1),
           totalDistanceM: calculateTotalDistance(recordedPoints),
           points: recordedPoints,
         }
       : null
   const currentRoute = liveRoute ?? selectedCurrentRoute
+  const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
 
+  const playback = usePlayback(endSeconds, isRecording)
+  const { elapsedSeconds, setElapsedSeconds } = playback
   const deltaSeconds = calculateDelta(currentRoute, ghostRoute, elapsedSeconds)
-  const endSeconds = Math.max(
-    currentRoute.totalDurationSec,
-    ghostRoute.totalDurationSec,
-  )
-
-  useEffect(() => {
-    if (!isPlaying || isRecording) {
-      previousTimestamp.current = null
-      if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current)
-      return
-    }
-
-    const tick = (timestamp: number) => {
-      if (previousTimestamp.current === null) previousTimestamp.current = timestamp
-      const realDelta = (timestamp - previousTimestamp.current) / 1000
-      previousTimestamp.current = timestamp
-
-      setElapsedSeconds((previous) => {
-        const next = previous + realDelta * speed
-        if (next >= endSeconds) {
-          setIsPlaying(false)
-          return endSeconds
-        }
-        return next
-      })
-      animationFrame.current = requestAnimationFrame(tick)
-    }
-
-    animationFrame.current = requestAnimationFrame(tick)
-    return () => {
-      if (animationFrame.current !== null) cancelAnimationFrame(animationFrame.current)
-    }
-  }, [endSeconds, isPlaying, isRecording, speed])
 
   // 記録中の経過時間
   useEffect(() => {
@@ -104,20 +62,10 @@ export default function App() {
       setElapsedSeconds((Date.now() - recordingStartedAt.current) / 1000)
     }, 250)
     return () => window.clearInterval(timer)
-  }, [isRecording])
-
-  const reset = () => {
-    setIsPlaying(false)
-    setElapsedSeconds(0)
-  }
-
-  const togglePlayback = () => {
-    if (!isPlaying && elapsedSeconds >= endSeconds) setElapsedSeconds(0)
-    setIsPlaying((previous) => !previous)
-  }
+  }, [isRecording, setElapsedSeconds])
 
   const startRecording = () => {
-    setIsPlaying(false)
+    playback.setIsPlaying(false)
     setElapsedSeconds(0)
     setRecordedPoints([])
     setMessage('GPS記録中です')
@@ -152,36 +100,10 @@ export default function App() {
       totalDistanceM: calculateTotalDistance(recordedPoints),
       points: recordedPoints,
     }
-    await saveRecordedSession(session)
-    setRecordedSessions(await listRecordedSessions())
+    await saveSession(session)
     setCurrentRouteId(session.id)
     setElapsedSeconds(0)
     setMessage(`セッションを保存しました: ${name}`)
-  }
-
-  const handleDelete = async (session: DriveSession) => {
-    await deleteRecordedSession(session.id)
-    setRecordedSessions(await listRecordedSessions())
-    if (currentRouteId === session.id) setCurrentRouteId(mockRoutes[0].id)
-    if (ghostRouteId === session.id) setGhostRouteId(mockRoutes[1].id)
-    setMessage(`削除しました: ${session.name}`)
-  }
-
-  const handleRename = async (session: DriveSession) => {
-    const name = window.prompt('新しい名前', session.name)
-    if (!name) return
-    await renameRecordedSession(session.id, name)
-    setRecordedSessions(await listRecordedSessions())
-  }
-
-  const handleImport = async (file: File) => {
-    try {
-      const session = await importSessionJson(file)
-      setRecordedSessions(await listRecordedSessions())
-      setMessage(`インポートしました: ${session.name}`)
-    } catch {
-      setMessage('JSONのインポートに失敗しました')
-    }
   }
 
   return (
@@ -217,13 +139,13 @@ export default function App() {
         )}
       </div>
       <PlaybackBar
-        isPlaying={isPlaying}
-        speed={speed}
+        isPlaying={playback.isPlaying}
+        speed={playback.speed}
         routes={mockRoutes}
         ghostRoute={ghostRoute}
-        onToggle={togglePlayback}
-        onReset={reset}
-        onSpeedChange={setSpeed}
+        onToggle={playback.toggle}
+        onReset={playback.reset}
+        onSpeedChange={playback.setSpeed}
         onGhostRouteChange={setGhostRouteId}
       />
       <SessionDrawer
