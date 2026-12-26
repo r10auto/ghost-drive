@@ -548,3 +548,13 @@ button {
     width: calc(100% - 16px);
   }
 }
+
+.source-candidate { background: #1e8449; }
+.source-mismatch { background: #922b21; }
+.warning-message { color: #ffb3ab; font-weight: 700; }
+.marker-destination { background: #7d3c98; font-size: 7px; }
+.destination-pending { display: grid; gap: 8px; margin-bottom: 12px; padding: 12px; border: 1px solid rgba(156,190,220,.25); border-radius: 12px; }
+.destination-pending input { display: block; width: 100%; margin-top: 4px; padding: 8px; border-radius: 8px; border: 1px solid rgba(156,190,220,.3); background: rgba(255,255,255,.06); color: inherit; }
+.destination-pending button, .drawer > button { padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(156,190,220,.3); background: #287fd8; color: #fff; font-weight: 800; cursor: pointer; }
+.session-actions button:disabled { opacity: .4; cursor: not-allowed; }
+.session-controls { flex-wrap: wrap; }
