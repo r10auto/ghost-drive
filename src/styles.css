@@ -296,7 +296,7 @@ button {
   background: transparent;
 }
 
-/* カーナビ風の三角形マーカー。先頭（頂点）がアイコン中心＝正確な位置を指す */
+/* カーナビの自車マーク風の矢じり型マーカー（凹四角形）。先頭の頂点がアイコン中心＝正確な位置を指す */
 .nav-marker {
   position: relative;
   width: 48px;

@@ -21,10 +21,11 @@ interface MapViewProps {
 }
 
 /**
- * カーナビ風の三角形（矢じり型）マーカー。
- * 三角形の先頭（頂点）がアイコンの中心＝正確な位置を指し、
- * 本体は進行方向の後ろ側に伸びる。ラベルは先頭の後ろに置き、
- * 位置そのものと誤認されないようにする。
+ * カーナビの自車マーク風の矢じり型マーカー（頂点4つの凹四角形）。
+ * 先頭の頂点がアイコンの中心＝正確な位置を指し、左右後方の頂点と
+ * 後方中央で内側にへこんだ頂点が本体を作る。本体は進行方向の
+ * 後ろ側に伸びる。ラベルは先頭の後ろに置き、位置そのものと
+ * 誤認されないようにする。
  */
 function arrowMarkerIcon(className: string, label: string, headingDegrees: number) {
   const labelOffset = labelOffsetBehind(headingDegrees)
@@ -33,7 +34,7 @@ function arrowMarkerIcon(className: string, label: string, headingDegrees: numbe
     html:
       `<div class="nav-marker ${className}">` +
       `<svg class="nav-arrow" viewBox="0 0 48 48" aria-hidden="true" style="transform: rotate(${headingDegrees}deg)">` +
-      `<polygon points="24,24 12,46 36,46" /></svg>` +
+      `<polygon points="24,24 10,46 24,38 38,46" /></svg>` +
       `<span class="nav-label" style="transform: translate(-50%, -50%) translate(${labelOffset.x}px, ${labelOffset.y}px)">${label}</span>` +
       `</div>`,
     iconSize: [48, 48],
@@ -41,13 +42,13 @@ function arrowMarkerIcon(className: string, label: string, headingDegrees: numbe
   })
 }
 
-/** ラベルを三角形の先頭の後ろ側（進行方向の反対）に置くためのオフセット */
+/** ラベルを矢じりの先頭の後ろ側（進行方向の反対）に置くためのオフセット */
 function labelOffsetBehind(headingDegrees: number) {
   const radians = (headingDegrees * Math.PI) / 180
   return { x: -Math.sin(radians) * 17, y: Math.cos(radians) * 17 }
 }
 
-/** 既存マーカーの三角形とラベルを、アイコンを作り直さずに向きだけ更新する */
+/** 既存マーカーの矢じりとラベルを、アイコンを作り直さずに向きだけ更新する */
 function updateArrowHeading(marker: L.Marker, headingDegrees: number) {
   const element = marker.getElement()
   if (!element) return
@@ -188,7 +189,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
     } else {
       currentMarker.current = L.marker([currentPosition.lat, currentPosition.lng], {
         icon: arrowMarkerIcon('marker-current', 'YOU', currentHeading.current),
-        title: 'YOU（三角形の先頭が現在位置）',
+        title: 'YOU（矢じりの先頭が現在位置）',
         zIndexOffset: 1000,
       }).addTo(map.current)
     }
@@ -199,7 +200,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
     } else {
       ghostMarker.current = L.marker([ghostPosition.lat, ghostPosition.lng], {
         icon: arrowMarkerIcon('marker-ghost', 'GP', ghostHeading.current),
-        title: 'GP（三角形の先頭がゴーストの位置）',
+        title: 'GP（矢じりの先頭がゴーストの位置）',
         zIndexOffset: 900,
       }).addTo(map.current)
     }
