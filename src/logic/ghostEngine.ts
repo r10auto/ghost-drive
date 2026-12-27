@@ -1,5 +1,5 @@
 import type { DriveRoute, TrackPoint } from '../types/drive'
-import { cumulativeDistances } from './geo'
+import { bearingDegrees, cumulativeDistances, haversineMeters } from './geo'
 
 /** 経過時間におけるルート上の位置（線形補間） */
 export function getInterpolatedPosition(
@@ -27,6 +27,32 @@ export function getInterpolatedPosition(
     }
   }
   return points[points.length - 1]
+}
+
+/**
+ * 経過時間における進行方向の方位角（度、北=0・東=90）。
+ * 現在位置から前方15m以上離れた点への方位を使う（GPSの細かい揺れで
+ * 向きが暴れないようにするため）。前方に点がなければ後方の点から求め、
+ * 方向が定まらない（点が1つ以下・全て同位置）場合は null を返し、
+ * 呼び出し側で直前の向きを維持する。
+ */
+export function getHeadingAtElapsed(
+  route: DriveRoute,
+  elapsedSeconds: number,
+): number | null {
+  const points = route.points
+  if (points.length < 2) return null
+  const position = getInterpolatedPosition(route, elapsedSeconds)
+  for (const point of points) {
+    if (point.elapsedSeconds <= elapsedSeconds) continue
+    if (haversineMeters(position, point) >= 15) return bearingDegrees(position, point)
+  }
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const point = points[index]
+    if (point.elapsedSeconds >= elapsedSeconds) continue
+    if (haversineMeters(point, position) >= 15) return bearingDegrees(point, position)
+  }
+  return null
 }
 
 /** 経過時間ベースの進捗率 0..1 */
