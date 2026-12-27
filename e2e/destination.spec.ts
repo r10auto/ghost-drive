@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * 目的地設定のユーザー目線シナリオ。
@@ -7,13 +7,18 @@ import { expect, test } from '@playwright/test'
 
 const MOCK_END = { lat: 35.33171, lng: 139.40625 }
 
+async function openMenuItem(page: Page, name: '目的地設定' | '目的地一覧' | 'セッション一覧') {
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page.getByRole('dialog', { name: '設定メニュー' }).getByRole('button', { name }).click()
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route('**://*.tile.openstreetmap.org/**', (route) => route.abort())
 })
 
 test('地図タップで目的地を設定して名前を付けて保存でき、リロード後も残る', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: '目的地設定' }).click()
+  await openMenuItem(page, '目的地設定')
   await expect(page.getByText('地図をタップして目的地を指定してください')).toBeVisible()
 
   await page.getByLabel('走行ルート地図').click({ position: { x: 200, y: 300 } })
@@ -59,7 +64,7 @@ test('目的地に近いセッションだけがゴースト候補になり、�
     { near: nearSession, far: farSession, end: MOCK_END },
   )
   await page.goto('/')
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
 
   const nearItem = drawer.locator('li', { hasText: '目的地近くの走行' })

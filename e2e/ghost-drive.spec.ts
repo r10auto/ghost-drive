@@ -21,6 +21,22 @@ async function elapsedSeconds(page: Page): Promise<number> {
     : Number(match[1]) * 60 + Number(match[2])
 }
 
+test('地図操作アイコンと設定メニューが表示され、管理機能を開ける', async ({ page }) => {
+  await expect(page.getByRole('button', { name: '設定・メニューを開く' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '記録開始' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '現在地へ' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ノースアップ' })).toBeVisible()
+  await expect(page.getByText('SAMPLE', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  const menu = page.getByRole('dialog', { name: '設定メニュー' })
+  await expect(menu.getByRole('button', { name: 'セッション一覧' })).toBeVisible()
+  await expect(menu.getByRole('button', { name: '目的地設定' })).toBeVisible()
+  await expect(menu.getByRole('button', { name: '目的地一覧' })).toBeVisible()
+  await expect(menu.getByRole('button', { name: '統計' })).toBeVisible()
+  await expect(menu.getByRole('button', { name: 'バックアップ' })).toBeVisible()
+})
+
 test('アプリを開くと地図・タイム差・再生コントロールが表示される', async ({ page }) => {
   await expect(page).toHaveTitle(/Ghost Drive/)
   await expect(page.getByLabel('走行ルート地図')).toBeVisible()

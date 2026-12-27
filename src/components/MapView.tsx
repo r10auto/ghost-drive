@@ -125,7 +125,6 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
     }).addTo(map.current)
-    L.control.zoom({ position: 'topleft' }).addTo(map.current)
     // 手動ドラッグしたら追従を解除する（プログラムによるsetViewでは発火しない）
     map.current.on('dragstart', () => {
       if (following.current) manualMoveHandler.current?.()

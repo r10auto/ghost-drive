@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * 記録の中断対策（下書き自動保存・復旧/破棄）とセッション名自動付けの
@@ -6,6 +6,11 @@ import { expect, test } from '@playwright/test'
  */
 
 const AUTO_NAME = /\d+\/\d+(朝|昼|午後|夕方|夜|深夜)/
+
+async function openMenuItem(page: Page, name: 'セッション一覧') {
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page.getByRole('dialog', { name: '設定メニュー' }).getByRole('button', { name }).click()
+}
 
 test.beforeEach(async ({ page }) => {
   await page.route('**://*.tile.openstreetmap.org/**', (route) => route.abort())
@@ -37,7 +42,7 @@ test('記録中にリロードしても、起動時に復旧できてセッシ�
   await expect(page.getByText(/中断した記録を復旧しました/)).toBeVisible()
   await expect(banner).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   const recoveredItem = drawer.locator('li', { hasText: '実走行' }).first()
   await expect(recoveredItem).toBeVisible()
@@ -50,7 +55,7 @@ test('記録中にリロードしても、起動時に復旧できてセッシ�
   await expect(
     page.getByRole('alertdialog', { name: '中断した記録の復旧' }),
   ).toHaveCount(0)
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   await expect(drawer.locator('li', { hasText: '実走行' }).first()).toBeVisible()
 })
 
@@ -82,7 +87,7 @@ test('中断した記録を破棄でき、破棄後は再表示されない', as
   await expect(banner).toHaveCount(0)
 
   // セッションとしては保存されていない（モックのみ）
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await expect(drawer.getByText('実走行', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: '閉じる' }).click()
@@ -127,7 +132,7 @@ test('目的地を設定して記録・保存すると「目的地名 日付ラ�
     page.getByText(new RegExp(`セッションを保存しました: 会社 ${AUTO_NAME.source}`)),
   ).toBeVisible()
 
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   const item = drawer.locator('li', { hasText: '会社' }).first()
   await expect(item.locator('strong')).toHaveText(
