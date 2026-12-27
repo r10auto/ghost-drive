@@ -23,6 +23,10 @@ export interface DriveSession {
   source: DriveSource
   /** 作成日時 (ISO文字列) */
   createdAt: string
+  /** 記録時に選択されていた目的地名（自動名の由来。手動リネーム後も保持） */
+  destinationName?: string
+  /** 出発地名（将来用。現在は保持していない） */
+  originName?: string
   totalDurationSec: number
   totalDistanceM: number
   points: TrackPoint[]

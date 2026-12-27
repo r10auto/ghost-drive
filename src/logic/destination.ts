@@ -21,6 +21,41 @@ export function distanceToDestination(point: LatLng, destination: Destination): 
 }
 
 /**
+ * ベストゴースト（その目的地への過去最速セッション）を選ぶ。
+ *
+ * 候補は終点が目的地から GHOST_CANDIDATE_RADIUS_M 以内のセッション。
+ * ただし距離が大きく違うセッション（途中から記録開始した等）は
+ * 所要時間が短くて当然なので、最長距離の80%以上の距離があるものを
+ * 「同程度の距離」とみなし、その中で所要時間最短を選ぶ。
+ * 同点の場合は距離が長い方（同時間で長距離＝速い）を優先する。
+ * 候補がなければ null。
+ */
+export function findBestGhostCandidate(
+  sessions: readonly DriveRoute[],
+  destination: Destination,
+  excludeSessionId?: string,
+): DriveRoute | null {
+  const candidates = sessions.filter(
+    (session) =>
+      session.id !== excludeSessionId &&
+      session.points.length >= 2 &&
+      session.totalDurationSec > 0 &&
+      isGhostCandidate(session, destination),
+  )
+  if (candidates.length === 0) return null
+
+  const longestDistanceM = Math.max(...candidates.map((session) => session.totalDistanceM))
+  const comparable = candidates.filter(
+    (session) => session.totalDistanceM >= longestDistanceM * 0.8,
+  )
+  const pool = comparable.length > 0 ? comparable : candidates
+  return [...pool].sort(
+    (a, b) =>
+      a.totalDurationSec - b.totalDurationSec || b.totalDistanceM - a.totalDistanceM,
+  )[0]
+}
+
+/**
  * ゴーストが「目的地までの残り距離が remainingM 以下」になった最初の経過時間。
  * 到達していない場合は null。
  */

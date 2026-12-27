@@ -12,11 +12,15 @@ import type { DriveSession } from '../types/drive'
 /** セッション一覧と再生ルート／ゴーストの選択、CRUDを管理する */
 export function useSessions(setMessage: (message: string) => void) {
   const [recordedSessions, setRecordedSessions] = useState<DriveSession[]>([])
+  const [sessionsLoaded, setSessionsLoaded] = useState(false)
   const [currentRouteId, setCurrentRouteId] = useState(mockRoutes[0].id)
   const [ghostRouteId, setGhostRouteId] = useState(mockRoutes[1].id)
 
   useEffect(() => {
-    void listRecordedSessions().then(setRecordedSessions)
+    void listRecordedSessions().then((loaded) => {
+      setRecordedSessions(loaded)
+      setSessionsLoaded(true)
+    })
   }, [])
 
   const sessions = useMemo(
@@ -62,6 +66,7 @@ export function useSessions(setMessage: (message: string) => void) {
 
   return {
     sessions,
+    sessionsLoaded,
     currentRoute,
     ghostRoute,
     currentRouteId,
