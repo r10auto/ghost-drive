@@ -31,10 +31,22 @@ button {
   background: #08111f;
 }
 
-.map-view {
+.map-viewport {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   background: #111c29;
+}
+
+/* ヘディングアップ回転時に四隅が欠けないよう、地図自体は画面より大きく取る */
+.map-view {
+  position: absolute;
+  width: 220%;
+  height: 220%;
+  left: -60%;
+  top: -60%;
+  background: #111c29;
+  transition: transform 0.35s linear;
 }
 
 .leaflet-tile-pane {
@@ -288,7 +300,8 @@ button {
 
 /* ズームコントロールはHUDの下に置き、再生バーと重ならないようにする */
 .leaflet-top.leaflet-left {
-  top: 168px;
+  top: calc(27.27% + 168px);
+  left: calc(27.27% + 10px);
 }
 
 .ghost-marker-shell {
@@ -461,7 +474,7 @@ button {
   }
 
   .leaflet-top.leaflet-left {
-    top: 152px;
+    top: calc(27.27% + 152px);
   }
 }
 
@@ -475,6 +488,10 @@ button {
   align-items: center;
   width: min(720px, calc(100% - 24px));
   transform: translateX(-50%);
+}
+
+.session-controls button[aria-pressed='true'] {
+  background: #287fd8;
 }
 
 .session-controls button {

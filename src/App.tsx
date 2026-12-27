@@ -15,7 +15,7 @@ import { useSessions } from './hooks/useSessions'
 import { useDestinations } from './hooks/useDestinations'
 import { useCurrentLocation } from './hooks/useCurrentLocation'
 import { calculateTotalDistance } from './logic/geo'
-import { calculateDelta, getInterpolatedPosition } from './logic/ghostEngine'
+import { calculateDelta, getHeadingAtElapsed, getInterpolatedPosition } from './logic/ghostEngine'
 import {
   ARRIVAL_RADIUS_M,
   calculateDeltaToDestination,
@@ -52,6 +52,8 @@ export default function App() {
   const [statsPanelOpen, setStatsPanelOpen] = useState(false)
   const [backupPanelOpen, setBackupPanelOpen] = useState(false)
   const [pickingDestination, setPickingDestination] = useState(false)
+  const [orientation, setOrientation] = useState<'north' | 'heading'>('north')
+  const [centerRequest, setCenterRequest] = useState(0)
   const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
   const arrivedRef = useRef(false)
   const autoGhostForRef = useRef<string | null>(null)
@@ -102,6 +104,11 @@ export default function App() {
   const currentLocation = useCurrentLocation()
   const playback = usePlayback(endSeconds, isRecording)
   const { elapsedSeconds, setElapsedSeconds } = playback
+  // ヘディングアップの基準方向。記録中は記録軌跡、それ以外は現在地の進行方向を優先する
+  const mapHeadingDegrees =
+    (isRecording
+      ? (getHeadingAtElapsed(currentRoute, elapsedSeconds) ?? currentLocation.headingDegrees)
+      : (currentLocation.headingDegrees ?? getHeadingAtElapsed(currentRoute, elapsedSeconds))) ?? 0
   const currentPosition = getInterpolatedPosition(currentRoute, elapsedSeconds)
   const deltaToDestination = destination
     ? calculateDeltaToDestination(currentPosition, ghostRoute, elapsedSeconds, destination)
@@ -286,6 +293,9 @@ export default function App() {
         currentLocationAccuracyM={currentLocation.accuracyM}
         isRecording={isRecording}
         pickingDestination={pickingDestination}
+        orientation={orientation}
+        headingDegrees={mapHeadingDegrees}
+        centerRequest={centerRequest}
         onMapClick={(point) => {
           setPendingPoint(point)
           setPickingDestination(false)
@@ -322,6 +332,27 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
+            if (!currentLocation.position) {
+              setMessage('現在地を取得できていないため、地図を現在地に移動できません')
+              return
+            }
+            setCenterRequest((value) => value + 1)
+          }}
+        >
+          現在地へ
+        </button>
+        <button
+          type="button"
+          aria-pressed={orientation === 'heading'}
+          onClick={() => setOrientation((value) => (value === 'heading' ? 'north' : 'heading'))}
+        >
+          {orientation === 'heading' ? 'ヘディングアップ' : 'ノースアップ'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            // 地図タップの座標計算は回転中だとずれるため、指定中はノースアップにする
+            setOrientation('north')
             setPickingDestination(true)
             setMessage('地図をタップして目的地を指定してください')
           }}
