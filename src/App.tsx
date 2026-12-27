@@ -54,6 +54,7 @@ export default function App() {
   const [pickingDestination, setPickingDestination] = useState(false)
   const [orientation, setOrientation] = useState<'north' | 'heading'>('north')
   const [centerRequest, setCenterRequest] = useState(0)
+  const [followLocation, setFollowLocation] = useState(false)
   const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
   const arrivedRef = useRef(false)
   const autoGhostForRef = useRef<string | null>(null)
@@ -296,6 +297,13 @@ export default function App() {
         orientation={orientation}
         headingDegrees={mapHeadingDegrees}
         centerRequest={centerRequest}
+        follow={followLocation}
+        followPosition={
+          isRecording && recordedPoints.length > 0
+            ? recordedPoints[recordedPoints.length - 1]
+            : currentLocation.position
+        }
+        onManualMove={() => setFollowLocation(false)}
         onMapClick={(point) => {
           setPendingPoint(point)
           setPickingDestination(false)
@@ -337,9 +345,23 @@ export default function App() {
               return
             }
             setCenterRequest((value) => value + 1)
+            setFollowLocation(true)
           }}
         >
           現在地へ
+        </button>
+        <button
+          type="button"
+          aria-pressed={followLocation}
+          onClick={() => {
+            if (!followLocation && !currentLocation.position && !isRecording) {
+              setMessage('現在地を取得できていないため、追従できません')
+              return
+            }
+            setFollowLocation((value) => !value)
+          }}
+        >
+          {followLocation ? '追従中' : '追従オフ'}
         </button>
         <button
           type="button"

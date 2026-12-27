@@ -24,6 +24,12 @@ interface MapViewProps {
   headingDegrees?: number
   /** 値が変わるたびに現在地へ地図中心を移動する */
   centerRequest?: number
+  /** true の間、followPosition の移動に合わせて地図がスクロールする */
+  follow?: boolean
+  /** 追従対象の位置（記録中は記録中の最新点、それ以外は現在地） */
+  followPosition?: LatLng | null
+  /** ユーザーが地図を手動ドラッグしたときに呼ばれる（追従解除用） */
+  onManualMove?: () => void
 }
 
 /**
@@ -94,7 +100,7 @@ function destinationIcon(mapBearing = 0) {
   })
 }
 
-export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, isRecording, pickingDestination, onMapClick, orientation = 'north', headingDegrees = 0, centerRequest = 0 }: MapViewProps) {
+export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, isRecording, pickingDestination, onMapClick, orientation = 'north', headingDegrees = 0, centerRequest = 0, follow = false, followPosition = null, onManualMove }: MapViewProps) {
   const mapElement = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const currentMarker = useRef<L.Marker | null>(null)
@@ -112,6 +118,10 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
   clickHandler.current = onMapClick
   const picking = useRef(pickingDestination)
   picking.current = pickingDestination
+  const manualMoveHandler = useRef(onManualMove)
+  manualMoveHandler.current = onManualMove
+  const following = useRef(follow)
+  following.current = follow
   // ヘディングアップ時の地図回転角。連続角で保持し、359度→0度で大きく逆回転しないようにする
   const mapBearingRef = useRef(0)
   const targetBearing = orientation === 'heading' ? headingDegrees : 0
@@ -130,6 +140,10 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       maxZoom: 19,
     }).addTo(map.current)
     L.control.zoom({ position: 'topleft' }).addTo(map.current)
+    // 手動ドラッグしたら追従を解除する（プログラムによるsetViewでは発火しない）
+    map.current.on('dragstart', () => {
+      if (following.current) manualMoveHandler.current?.()
+    })
     map.current.on('click', (event: L.LeafletMouseEvent) => {
       if (picking.current) {
         clickHandler.current?.({ lat: event.latlng.lat, lng: event.latlng.lng })
@@ -141,7 +155,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
   const fitKey = `${currentRoute.id}:${ghostRoute.id}`
   const lastFitKey = useRef('')
   useEffect(() => {
-    if (!map.current || currentRoute.id === 'recording-live') return
+    if (!map.current || currentRoute.id === 'recording-live' || following.current) return
     if (lastFitKey.current === fitKey) return
     lastFitKey.current = fitKey
     const coordinates = [
@@ -272,6 +286,19 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       }).addTo(map.current)
     }
   }, [destination, mapBearing])
+
+  // 追従: 現在地（記録中は最新点）の移動に合わせて地図をスクロールする
+  const wasFollowing = useRef(false)
+  useEffect(() => {
+    if (!map.current) return
+    if (follow && followPosition) {
+      const zoom = wasFollowing.current
+        ? map.current.getZoom() || 15
+        : Math.max(map.current.getZoom() || 0, 15)
+      map.current.setView([followPosition.lat, followPosition.lng], zoom, { animate: false })
+    }
+    wasFollowing.current = follow
+  }, [follow, followPosition])
 
   // 現在地ボタン: 押されるたびに現在地へ中心を移動する
   const lastCenterRequest = useRef(0)

@@ -107,3 +107,50 @@ test.describe('位置情報が許可されていない場合', () => {
     ).toBeVisible()
   })
 })
+
+test.describe('現在地追従（issue #40）', () => {
+  test.use({
+    permissions: ['geolocation'],
+    geolocation: { latitude: 35.681236, longitude: 139.767125 },
+  })
+
+  test('追従中は現在地の移動に合わせて地図がスクロールし、手動ドラッグで解除される', async ({
+    page,
+    context,
+  }) => {
+    await page.goto('/')
+    const marker = page.getByTitle('現在地')
+    await expect(marker).toBeVisible()
+
+    await page.getByRole('button', { name: '現在地へ' }).click()
+    await expect(page.getByRole('button', { name: '追従中' })).toBeVisible()
+
+    const mapBox = await page.getByLabel('走行ルート地図').boundingBox()
+    if (!mapBox) throw new Error('地図の位置を取得できません')
+    const centerX = mapBox.x + mapBox.width / 2
+    const centerY = mapBox.y + mapBox.height / 2
+
+    // 現在地が大きく動いても、マーカーは地図中心に留まる（地図がスクロールしている）
+    await context.setGeolocation({ latitude: 35.691236, longitude: 139.777125 })
+    await expect
+      .poll(
+        async () => {
+          const box = await marker.boundingBox()
+          if (!box) return Number.POSITIVE_INFINITY
+          return Math.max(
+            Math.abs(box.x + box.width / 2 - centerX),
+            Math.abs(box.y + box.height / 2 - centerY),
+          )
+        },
+        { message: '追従中は現在地が地図中心に留まること' },
+      )
+      .toBeLessThan(80)
+
+    // 手動ドラッグで追従が解除される
+    await page.mouse.move(centerX, centerY)
+    await page.mouse.down()
+    await page.mouse.move(centerX - 160, centerY - 160, { steps: 10 })
+    await page.mouse.up()
+    await expect(page.getByRole('button', { name: '追従オフ' })).toBeVisible()
+  })
+})
