@@ -36,6 +36,28 @@ test.describe('位置情報が許可されている場合', () => {
     expect(Math.abs(markerCenterY - (mapBox.y + mapBox.height / 2))).toBeLessThan(80)
   })
 
+  test('設定ボタンと現在地ステータスがHUDの下に表示される', async ({ page }) => {
+    await page.goto('/')
+    await expect(page.getByText('現在地を表示中')).toBeVisible()
+
+    for (const viewport of [
+      { width: 412, height: 915 },
+      { width: 1280, height: 900 },
+    ]) {
+      await page.setViewportSize(viewport)
+
+      const hud = await page.getByText('経過時間').locator('xpath=../../..').boundingBox()
+      const settings = await page.getByRole('button', { name: '設定・メニューを開く' }).boundingBox()
+      const status = await page.getByText('現在地を表示中').boundingBox()
+      if (!hud || !settings || !status) {
+        throw new Error('HUD、設定ボタン、または現在地ステータスの位置を取得できません')
+      }
+
+      expect(settings.y).toBeGreaterThanOrEqual(hud.y + hud.height)
+      expect(status.y).toBeGreaterThanOrEqual(hud.y + hud.height)
+    }
+  })
+
   test('記録中は現在地マーカーが記録軌跡と重ならない', async ({ page }) => {
     await page.goto('/')
     await expect(page.getByTitle('現在地（矢じりの先頭が現在地）')).toBeVisible()

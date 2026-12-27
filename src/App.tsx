@@ -312,14 +312,68 @@ export default function App() {
           setDestinationPanelOpen(true)
         }}
       />
-      <DeltaHud
-        elapsedSeconds={elapsedSeconds}
-        deltaSeconds={deltaSeconds}
-        currentRoute={currentRoute}
-        ghostRoute={ghostRoute}
-        arrivalEstimate={arrivalEstimate}
-        sample={currentRoute.source === 'mock'}
-      />
+      <div className="top-ui-region">
+        <DeltaHud
+          elapsedSeconds={elapsedSeconds}
+          deltaSeconds={deltaSeconds}
+          currentRoute={currentRoute}
+          ghostRoute={ghostRoute}
+          arrivalEstimate={arrivalEstimate}
+          sample={currentRoute.source === 'mock'}
+        />
+        <button
+          type="button"
+          className="settings-button"
+          aria-label="設定・メニューを開く"
+          aria-expanded={settingsOpen}
+          onClick={() => setSettingsOpen(true)}
+        >
+          ⚙
+        </button>
+        <div className="status-region" aria-live="polite">
+          {currentLocation.status === 'loading' && (
+            <span className="status-message" role="status">
+              現在地を取得中…
+            </span>
+          )}
+          {currentLocation.status === 'available' && !isRecording && (
+            <span className="status-message" role="status">
+              現在地を表示中
+            </span>
+          )}
+          {currentLocation.status === 'unavailable' && (
+            <span className="status-message warning-message" role="alert">
+              現在地を取得できませんでした。位置情報の許可を確認してください
+            </span>
+          )}
+          {destination && (
+            <span className="status-message">
+              目的地: {destination.name}
+              {remainingM !== null && `（残り${Math.round(remainingM)}m）`}
+            </span>
+          )}
+          {ghostNotice && (
+            <span className="status-message ghost-notice" role="status">
+              {ghostNotice}
+            </span>
+          )}
+          {ghostMismatch && (
+            <span className="status-message warning-message" role="alert">
+              選択中のゴーストは目的地が違うため、タイム差は参考値です
+            </span>
+          )}
+          {isRecording && (
+            <span className="status-message recording-note">
+              記録は自動保存されます。画面ロック・アプリ切替中はGPSが止まり、その区間は直線で補間されます
+            </span>
+          )}
+          {message && (
+            <span className="status-message" role="status">
+              {message}
+            </span>
+          )}
+        </div>
+      </div>
       {recording.pendingDraft && !isRecording && (
         <RecoveryBanner
           draft={recording.pendingDraft}
@@ -327,15 +381,6 @@ export default function App() {
           onDiscard={discardDraft}
         />
       )}
-      <button
-        type="button"
-        className="settings-button"
-        aria-label="設定・メニューを開く"
-        aria-expanded={settingsOpen}
-        onClick={() => setSettingsOpen(true)}
-      >
-        ⚙
-      </button>
       <div className="map-action-rail" aria-label="地図操作">
         <button
           type="button"
@@ -379,49 +424,6 @@ export default function App() {
           >
             ●
           </button>
-        )}
-      </div>
-      <div className="status-region" aria-live="polite">
-        {currentLocation.status === 'loading' && (
-          <span className="status-message" role="status">
-            現在地を取得中…
-          </span>
-        )}
-        {currentLocation.status === 'available' && !isRecording && (
-          <span className="status-message" role="status">
-            現在地を表示中
-          </span>
-        )}
-        {currentLocation.status === 'unavailable' && (
-          <span className="status-message warning-message" role="alert">
-            現在地を取得できませんでした。位置情報の許可を確認してください
-          </span>
-        )}
-        {destination && (
-          <span className="status-message">
-            目的地: {destination.name}
-            {remainingM !== null && `（残り${Math.round(remainingM)}m）`}
-          </span>
-        )}
-        {ghostNotice && (
-          <span className="status-message ghost-notice" role="status">
-            {ghostNotice}
-          </span>
-        )}
-        {ghostMismatch && (
-          <span className="status-message warning-message" role="alert">
-            選択中のゴーストは目的地が違うため、タイム差は参考値です
-          </span>
-        )}
-        {isRecording && (
-          <span className="status-message recording-note">
-            記録は自動保存されます。画面ロック・アプリ切替中はGPSが止まり、その区間は直線で補間されます
-          </span>
-        )}
-        {message && (
-          <span className="status-message" role="status">
-            {message}
-          </span>
         )}
       </div>
       {settingsOpen && (

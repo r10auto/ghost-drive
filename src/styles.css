@@ -53,13 +53,19 @@ button {
   filter: saturate(0.72) brightness(0.58) contrast(1.12) hue-rotate(176deg);
 }
 
-.hud {
+.top-ui-region {
   position: absolute;
   z-index: 500;
   top: max(14px, env(safe-area-inset-top));
-  left: 50%;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.hud {
+  position: relative;
   width: min(720px, calc(100% - 24px));
-  transform: translateX(-50%);
+  margin: 0 auto;
   border: 1px solid rgba(156, 190, 220, 0.14);
   border-radius: 16px;
   background: rgba(7, 16, 29, 0.92);
@@ -465,7 +471,7 @@ button {
 .settings-button {
   position: absolute;
   z-index: 600;
-  top: max(14px, env(safe-area-inset-top));
+  top: calc(100% + 12px);
   right: 14px;
   width: 44px;
   height: 44px;
@@ -477,6 +483,7 @@ button {
   cursor: pointer;
   backdrop-filter: blur(10px);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  pointer-events: auto;
 }
 
 .map-action-rail {
@@ -521,7 +528,7 @@ button {
 .status-region {
   position: absolute;
   z-index: 550;
-  top: max(70px, calc(env(safe-area-inset-top) + 56px));
+  top: calc(100% + 12px);
   left: 12px;
   display: flex;
   flex-direction: column;
