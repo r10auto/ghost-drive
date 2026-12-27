@@ -79,3 +79,8 @@ export async function importSessionJson(file: File): Promise<DriveSession> {
   await saveRecordedSession(session)
   return session
 }
+
+/** 全セッションを置き換える（バックアップ復元用） */
+export async function replaceAllRecordedSessions(sessions: DriveSession[]): Promise<void> {
+  writeAll(sessions)
+}

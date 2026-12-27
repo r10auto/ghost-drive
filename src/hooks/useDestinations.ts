@@ -40,11 +40,17 @@ export function useDestinations() {
     return created
   }
 
+  /** ストレージから再読込する（バックアップ復元後など） */
+  const reloadDestinations = async () => {
+    setDestinations(await listDestinations())
+    setSelectedId(loadSelectedDestinationId())
+  }
+
   const removeDestination = async (target: Destination) => {
     await deleteDestination(target.id)
     setDestinations(await listDestinations())
     if (selectedId === target.id) select(null)
   }
 
-  return { destinations, destination, selectedId, select, addDestination, removeDestination }
+  return { destinations, destination, selectedId, select, addDestination, removeDestination, reloadDestinations }
 }

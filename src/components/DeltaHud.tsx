@@ -1,4 +1,6 @@
 import type { DriveRoute } from '../types/drive'
+import type { ArrivalEstimate } from '../logic/arrivalEstimate'
+import { formatClockJa, formatDurationJa, formatSignedMinutesJa } from '../logic/format'
 import { getRouteProgress } from '../logic/ghostEngine'
 
 interface DeltaHudProps {
@@ -6,6 +8,8 @@ interface DeltaHudProps {
   deltaSeconds: number
   currentRoute: DriveRoute
   ghostRoute: DriveRoute
+  /** 到着予測。目的地未設定時は undefined（非表示）、計測中は null */
+  arrivalEstimate?: ArrivalEstimate | null
 }
 
 function formatTime(seconds: number) {
@@ -33,6 +37,7 @@ export function DeltaHud({
   deltaSeconds,
   currentRoute,
   ghostRoute,
+  arrivalEstimate,
 }: DeltaHudProps) {
   const currentProgress = getRouteProgress(currentRoute, elapsedSeconds)
   const ghostProgress = getRouteProgress(ghostRoute, elapsedSeconds)
@@ -72,6 +77,19 @@ export function DeltaHud({
           </div>
         </div>
       </div>
+      {arrivalEstimate !== undefined && (
+        <div className="arrival-estimate">
+          {arrivalEstimate ? (
+            <span>
+              到着予測 {formatClockJa(arrivalEstimate.arrivalAtMs)}（残り約
+              {formatDurationJa(arrivalEstimate.remainingSec)}・ゴーストより
+              {formatSignedMinutesJa(arrivalEstimate.diffVsGhostSec)}）
+            </span>
+          ) : (
+            <span>到着予測 計測中…</span>
+          )}
+        </div>
+      )}
     </div>
   )
 }

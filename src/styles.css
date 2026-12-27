@@ -590,3 +590,50 @@ button {
 .recovery-actions .recovery-recover { background: #287fd8; border-color: #287fd8; color: #fff; }
 .ghost-notice { color: #a7e8c5; font-weight: 700; }
 .recording-note { max-width: 420px; }
+
+.arrival-estimate {
+  padding: 8px 14px 10px;
+  border-top: 1px solid rgba(156, 190, 220, 0.12);
+  color: #a7e8c5;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.panel-note { color: #aebfd2; font-size: 13px; line-height: 1.6; }
+.panel-subtitle { margin: 20px 0 8px; font-size: 15px; }
+.panel-primary-button {
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #287fd8;
+  color: #fff;
+  font-weight: 800;
+  cursor: pointer;
+}
+.segment-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.segment-table th, .segment-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid rgba(156, 190, 220, 0.14);
+  text-align: right;
+  font-size: 14px;
+}
+.segment-table th:first-child, .segment-table td:first-child { text-align: left; }
+.segment-range { display: block; color: #8ea1b8; font-size: 11px; margin-top: 2px; }
+.segment-fast { background: rgba(46, 160, 90, 0.16); }
+.segment-fast .segment-diff { color: #64e3a4; font-weight: 800; }
+.segment-slow { background: rgba(192, 57, 43, 0.16); }
+.segment-slow .segment-diff { color: #ff7c74; font-weight: 800; }
+.stats-card {
+  margin-bottom: 14px;
+  padding: 14px;
+  border: 1px solid rgba(156, 190, 220, 0.16);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.stats-card h3 { margin: 0 0 8px; }
+.stats-summary { display: grid; gap: 4px; margin: 0 0 10px; padding: 0; list-style: none; font-size: 14px; }
+.stats-buckets h4 { margin: 12px 0 6px; font-size: 13px; color: #8ea1b8; }
+.stats-buckets ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.stats-buckets li { display: flex; justify-content: space-between; gap: 12px; }
+.backup-pending { display: grid; gap: 10px; margin-top: 12px; }
+.backup-mode { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.5; }

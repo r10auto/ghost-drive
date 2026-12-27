@@ -5,6 +5,9 @@ import { PlaybackBar } from './components/PlaybackBar'
 import { RecoveryBanner } from './components/RecoveryBanner'
 import { SessionDrawer } from './components/SessionDrawer'
 import { DestinationPanel } from './components/DestinationPanel'
+import { SegmentPanel } from './components/SegmentPanel'
+import { StatsPanel } from './components/StatsPanel'
+import { BackupPanel } from './components/BackupPanel'
 import { mockRoutes } from './data/mockRoutes'
 import { usePlayback } from './hooks/usePlayback'
 import { useRecording } from './hooks/useRecording'
@@ -22,6 +25,16 @@ import {
   isGhostCandidate,
 } from './logic/destination'
 import { downloadSessionJson } from './services/driveStorage'
+import { estimateArrival } from './logic/arrivalEstimate'
+import { calculateSegmentTimes } from './logic/segmentTimes'
+import { calculateDestinationStats } from './logic/destinationStats'
+import {
+  createBackup,
+  downloadBackup,
+  restoreBackup,
+  type GhostDriveBackup,
+  type RestoreMode,
+} from './services/backup'
 import type { DriveSession, LatLng } from './types/drive'
 
 function formatDurationLabel(seconds: number): string {
@@ -35,6 +48,9 @@ export default function App() {
   const [ghostNotice, setGhostNotice] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [destinationPanelOpen, setDestinationPanelOpen] = useState(false)
+  const [segmentPanelOpen, setSegmentPanelOpen] = useState(false)
+  const [statsPanelOpen, setStatsPanelOpen] = useState(false)
+  const [backupPanelOpen, setBackupPanelOpen] = useState(false)
   const [pickingDestination, setPickingDestination] = useState(false)
   const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
   const arrivedRef = useRef(false)
@@ -50,11 +66,12 @@ export default function App() {
     setCurrentRouteId,
     setGhostRouteId,
     saveSession,
+    refreshSessions,
     handleDelete,
     handleRename,
     handleImport,
   } = useSessions(setMessage)
-  const { destinations, destination, selectedId, select, addDestination, removeDestination } =
+  const { destinations, destination, selectedId, select, addDestination, removeDestination, reloadDestinations } =
     useDestinations()
   const recording = useRecording({
     destinationName: destination?.name ?? null,
@@ -92,6 +109,27 @@ export default function App() {
     deltaToDestination ?? calculateDelta(currentRoute, ghostRoute, elapsedSeconds)
   const ghostMismatch = !!destination && !isGhostCandidate(ghostRoute, destination)
   const remainingM = destination ? distanceToDestination(currentPosition, destination) : null
+  const arrivalEstimate = destination
+    ? estimateArrival({
+        currentRoute,
+        ghostRoute,
+        destination,
+        elapsedSeconds,
+        isRecording,
+      })
+    : undefined
+  const segmentTimes = destination
+    ? calculateSegmentTimes({
+        currentRoute,
+        ghostRoute,
+        destination,
+        elapsedSeconds,
+        isRecording,
+      })
+    : []
+  const destinationStatsList = destinations.map((item) =>
+    calculateDestinationStats(item, sessions),
+  )
 
   // 目的地選択時（起動時に選択済みの場合を含む）にベストゴーストを自動選択する。
   // 同じ目的地に対しては一度だけ行い、手動切替を上書きしない。
@@ -184,6 +222,52 @@ export default function App() {
     setMessage('中断した記録を破棄しました')
   }
 
+  const exportBackup = () => {
+    downloadBackup(
+      createBackup({
+        sessions,
+        destinations,
+        selection: {
+          currentRouteId,
+          ghostRouteId,
+          selectedDestinationId: selectedId,
+        },
+      }),
+    )
+    setMessage('バックアップを書き出しました')
+  }
+
+  const handleRestoreBackup = async (backup: GhostDriveBackup, mode: RestoreMode) => {
+    try {
+      const result = await restoreBackup(backup, mode)
+      await refreshSessions()
+      await reloadDestinations()
+      // 復元した選択状態をベストゴースト自動選択で上書きしない
+      autoGhostForRef.current = result.selection.selectedDestinationId
+      const knownIds = new Set([
+        ...backup.sessions.map((session) => session.id),
+        ...(mode === 'merge' ? sessions.map((session) => session.id) : []),
+        ...mockRoutes.map((route) => route.id),
+      ])
+      if (result.selection.currentRouteId && knownIds.has(result.selection.currentRouteId)) {
+        setCurrentRouteId(result.selection.currentRouteId)
+      }
+      if (result.selection.ghostRouteId && knownIds.has(result.selection.ghostRouteId)) {
+        setGhostRouteId(result.selection.ghostRouteId)
+      }
+      setElapsedSeconds(0)
+      setBackupPanelOpen(false)
+      setMessage(
+        `バックアップを復元しました（セッション${result.sessionCount}件・目的地${result.destinationCount}件）` +
+          (result.restoredDraft
+            ? '。中断記録の下書きも復元したため、次回起動時に復旧できます'
+            : ''),
+      )
+    } catch {
+      setMessage('バックアップの復元に失敗しました')
+    }
+  }
+
   // 手動でゴーストを切り替えたら自動選択の表示は消す
   const selectGhostManually = (id: string) => {
     setGhostRouteId(id)
@@ -212,6 +296,7 @@ export default function App() {
         deltaSeconds={deltaSeconds}
         currentRoute={currentRoute}
         ghostRoute={ghostRoute}
+        arrivalEstimate={arrivalEstimate}
       />
       {recording.pendingDraft && !isRecording && (
         <RecoveryBanner
@@ -244,6 +329,17 @@ export default function App() {
         </button>
         <button type="button" onClick={() => setDestinationPanelOpen(true)}>
           目的地一覧
+        </button>
+        {destination && (
+          <button type="button" onClick={() => setSegmentPanelOpen(true)}>
+            区間タイム
+          </button>
+        )}
+        <button type="button" onClick={() => setStatsPanelOpen(true)}>
+          統計
+        </button>
+        <button type="button" onClick={() => setBackupPanelOpen(true)}>
+          バックアップ
         </button>
         {currentLocation.status === 'loading' && (
           <span className="status-message" role="status">
@@ -340,6 +436,27 @@ export default function App() {
           setDestinationPanelOpen(false)
         }}
         onDelete={(target) => void removeDestination(target)}
+      />
+      <SegmentPanel
+        open={segmentPanelOpen}
+        segments={segmentTimes}
+        estimate={arrivalEstimate ?? null}
+        isRecording={isRecording}
+        onClose={() => setSegmentPanelOpen(false)}
+      />
+      <StatsPanel
+        open={statsPanelOpen}
+        statsList={destinationStatsList}
+        onClose={() => setStatsPanelOpen(false)}
+      />
+      <BackupPanel
+        open={backupPanelOpen}
+        sessionCount={sessions.filter((session) => session.source === 'recorded').length}
+        destinationCount={destinations.length}
+        isRecording={isRecording}
+        onClose={() => setBackupPanelOpen(false)}
+        onExport={exportBackup}
+        onRestore={(backup, mode) => void handleRestoreBackup(backup, mode)}
       />
     </main>
   )
