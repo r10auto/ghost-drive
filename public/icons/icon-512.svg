@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Ghost Drive">
+  <rect width="512" height="512" rx="108" fill="#08111f"/>
+  <path d="M96 396 C186 396 166 256 256 256 C346 256 326 128 416 118" fill="none" stroke="#38bdf8" stroke-width="32" stroke-linecap="round"/>
+  <path d="M96 428 C202 422 198 300 278 288 C358 276 352 170 416 156" fill="none" stroke="#fb7185" stroke-width="22" stroke-linecap="round" stroke-dasharray="4 42"/>
+  <circle cx="96" cy="396" r="34" fill="#38bdf8" stroke="#f7fbff" stroke-width="13"/>
+  <circle cx="416" cy="118" r="34" fill="#fb7185" stroke="#f7fbff" stroke-width="13"/>
+</svg>
