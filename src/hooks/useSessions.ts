@@ -7,6 +7,7 @@ import {
   renameRecordedSession,
   saveRecordedSession,
 } from '../services/driveStorage'
+import { importGpxFile } from '../services/gpxImport'
 import type { DriveSession } from '../types/drive'
 
 /** セッション一覧と再生ルート／ゴーストの選択、CRUDを管理する */
@@ -64,6 +65,20 @@ export function useSessions(setMessage: (message: string) => void) {
     }
   }
 
+  const handleImportGpx = async (file: File) => {
+    try {
+      const session = await importGpxFile(
+        file,
+        sessions.map((item) => item.name),
+      )
+      await refresh()
+      setMessage(`GPXをインポートしました: ${session.name}`)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '不明なエラー'
+      setMessage(`GPXのインポートに失敗しました（${reason}）`)
+    }
+  }
+
   return {
     sessions,
     sessionsLoaded,
@@ -78,5 +93,6 @@ export function useSessions(setMessage: (message: string) => void) {
     handleDelete,
     handleRename,
     handleImport,
+    handleImportGpx,
   }
 }
