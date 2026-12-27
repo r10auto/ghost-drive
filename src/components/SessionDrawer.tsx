@@ -13,6 +13,7 @@ interface SessionDrawerProps {
   onRename: (session: DriveSession) => void
   onDownload: (session: DriveSession) => void
   onImport: (file: File) => void
+  onImportGpx: (file: File) => void
   destination?: Destination | null
 }
 
@@ -38,6 +39,7 @@ export function SessionDrawer({
   onRename,
   onDownload,
   onImport,
+  onImportGpx,
   destination,
 }: SessionDrawerProps) {
   if (!open) return null
@@ -60,6 +62,19 @@ export function SessionDrawer({
             onChange={(event) => {
               const file = event.target.files?.[0]
               if (file) onImport(file)
+              event.target.value = ''
+            }}
+          />
+        </label>
+        <label className="import-button">
+          GPXをインポート
+          <input
+            type="file"
+            accept=".gpx,application/gpx+xml"
+            aria-label="GPXをインポート"
+            onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (file) onImportGpx(file)
               event.target.value = ''
             }}
           />

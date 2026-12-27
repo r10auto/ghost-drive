@@ -70,6 +70,7 @@ export default function App() {
     handleDelete,
     handleRename,
     handleImport,
+    handleImportGpx,
   } = useSessions(setMessage)
   const { destinations, destination, selectedId, select, addDestination, removeDestination, reloadDestinations } =
     useDestinations()
@@ -416,6 +417,7 @@ export default function App() {
         onRename={(session) => void handleRename(session)}
         onDownload={downloadSessionJson}
         onImport={(file) => void handleImport(file)}
+        onImportGpx={(file) => void handleImportGpx(file)}
         destination={destination}
       />
       <DestinationPanel
