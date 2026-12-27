@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function openMenuItem(page: Page, name: 'セッション一覧') {
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page.getByRole('dialog', { name: '設定メニュー' }).getByRole('button', { name }).click()
+}
 
 /**
  * GPX取り込みのユーザー目線シナリオ。
@@ -29,7 +34,7 @@ test.beforeEach(async ({ page }) => {
 test('GPXを取り込むとセッション一覧に現れ、再生ルートに設定して再生できる', async ({
   page,
 }) => {
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await drawer.getByLabel('GPXをインポート').setInputFiles({
     name: 'drive.gpx',
@@ -60,7 +65,7 @@ test('GPXを取り込むとセッション一覧に現れ、再生ルートに�
 
   // リロードしても残る
   await page.reload()
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   await expect(
     page
       .getByRole('dialog', { name: '保存済みセッション一覧' })
@@ -69,7 +74,7 @@ test('GPXを取り込むとセッション一覧に現れ、再生ルートに�
 })
 
 test('壊れたGPXや時刻のないGPXはエラーになり、既存セッションが残る', async ({ page }) => {
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
 
   // まず正常なGPXを取り込んで既存データを作る

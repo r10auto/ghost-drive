@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * ベストゴースト自動選択のユーザー目線シナリオ。
@@ -7,6 +7,11 @@ import { expect, test } from '@playwright/test'
  */
 
 const MOCK_END = { lat: 35.33171, lng: 139.40625 }
+
+async function openMenuItem(page: Page, name: '目的地一覧' | 'セッション一覧') {
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page.getByRole('dialog', { name: '設定メニュー' }).getByRole('button', { name }).click()
+}
 const START = { lat: 35.32743, lng: 139.34871 }
 
 function session(
@@ -66,7 +71,7 @@ test('目的地を選択すると最速セッションがゴーストに自動�
   )
   await page.goto('/')
 
-  await page.getByRole('button', { name: '目的地一覧' }).click()
+  await openMenuItem(page, '目的地一覧')
   const panel = page.getByRole('dialog', { name: '目的地一覧' })
   await panel.getByRole('button', { name: 'この目的地を使う' }).click()
 
@@ -76,7 +81,7 @@ test('目的地を選択すると最速セッションがゴーストに自動�
   await expect(page.getByText('速い走行 ゴースト')).toBeVisible()
 
   // 手動で別セッションに切り替えられる（自動選択の表示は消える）
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   const slowItem = drawer.locator('li', { hasText: '遅い走行' })
   await slowItem.getByRole('button', { name: 'ゴースト（赤）に設定' }).click()
@@ -104,7 +109,7 @@ test('候補がない目的地を選択すると、その旨が表示され自�
   })
   await page.goto('/')
 
-  await page.getByRole('button', { name: '目的地一覧' }).click()
+  await openMenuItem(page, '目的地一覧')
   const panel = page.getByRole('dialog', { name: '目的地一覧' })
   await panel.getByRole('button', { name: 'この目的地を使う' }).click()
 

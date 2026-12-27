@@ -10,6 +10,7 @@ interface DeltaHudProps {
   ghostRoute: DriveRoute
   /** 到着予測。目的地未設定時は undefined（非表示）、計測中は null */
   arrivalEstimate?: ArrivalEstimate | null
+  sample?: boolean
 }
 
 function formatTime(seconds: number) {
@@ -38,6 +39,7 @@ export function DeltaHud({
   currentRoute,
   ghostRoute,
   arrivalEstimate,
+  sample = false,
 }: DeltaHudProps) {
   const currentProgress = getRouteProgress(currentRoute, elapsedSeconds)
   const ghostProgress = getRouteProgress(ghostRoute, elapsedSeconds)
@@ -60,6 +62,7 @@ export function DeltaHud({
           <div className="progress-label">
             <span className="route-dot route-dot-current" />
             <span>{currentRoute.shortName}</span>
+            {sample && <span className="hud-sample-badge">SAMPLE</span>}
             <b>{Math.round(currentProgress * 100)}%</b>
           </div>
           <div className="progress-track">

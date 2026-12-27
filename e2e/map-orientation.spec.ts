@@ -151,6 +151,6 @@ test.describe('現在地追従（issue #40）', () => {
     await page.mouse.down()
     await page.mouse.move(centerX - 160, centerY - 160, { steps: 10 })
     await page.mouse.up()
-    await expect(page.getByRole('button', { name: '追従オフ' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '現在地へ' })).toBeVisible()
   })
 })

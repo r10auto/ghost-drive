@@ -1,10 +1,15 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * 区間タイム・到着予測・目的地ごとの統計のユーザー目線シナリオ。
  */
 
 test.use({ timezoneId: 'Asia/Tokyo' })
+
+async function openMenuItem(page: Page, name: 'セッション一覧' | '統計' | '区間タイム') {
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page.getByRole('dialog', { name: '設定メニュー' }).getByRole('button', { name }).click()
+}
 
 const START = { lat: 35.33171, lng: 139.34871 }
 const END = { lat: 35.33171, lng: 139.40625 }
@@ -73,7 +78,7 @@ test('目的地があると到着予測が表示され、区間タイムで速�
   await expect(page.getByText(/ゴーストより[+-]?\d+分|ゴーストより±0分/)).toBeVisible()
 
   // 遅い走行を再生ルートにすると、速い走行がゴーストのまま比較できる
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await drawer
     .locator('li', { hasText: '遅い走行' })
@@ -82,7 +87,7 @@ test('目的地があると到着予測が表示され、区間タイムで速�
   await page.getByRole('button', { name: '閉じる' }).click()
   await expect(page.getByText('速い走行 ゴースト')).toBeVisible()
 
-  await page.getByRole('button', { name: '区間タイム' }).click()
+  await openMenuItem(page, '区間タイム')
   const panel = page.getByRole('dialog', { name: '区間タイム' })
   await expect(panel.getByText('区間1')).toBeVisible()
   await expect(panel.getByText('区間4')).toBeVisible()
@@ -138,7 +143,7 @@ test('記録中も到着予測と進行中の区間が表示される', async ({
   await context.setGeolocation({ latitude: 35.32843, longitude: 139.34871 })
 
   await expect(page.getByText(/到着予測 \d+:\d{2}/)).toBeVisible()
-  await page.getByRole('button', { name: '区間タイム' }).click()
+  await openMenuItem(page, '区間タイム')
   const panel = page.getByRole('dialog', { name: '区間タイム' })
   await expect(panel.getByText('区間1')).toBeVisible()
   await expect(panel.getByText('進行中')).toBeVisible()
@@ -184,7 +189,7 @@ test('目的地ごとの統計に平均・最速・直近・曜日別・時間�
   )
   await page.goto('/')
 
-  await page.getByRole('button', { name: '統計' }).click()
+  await openMenuItem(page, '統計')
   const panel = page.getByRole('dialog', { name: '目的地ごとの履歴・統計' })
   const company = panel.locator('section', { hasText: '会社' })
   // モック2件も終点は会社付近だが集計対象外なので4回

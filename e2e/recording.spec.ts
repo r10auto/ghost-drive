@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 /**
  * 実走行GPS記録のユーザー目線シナリオ。
@@ -9,6 +9,11 @@ test.beforeEach(async ({ page }) => {
   await page.route('**://*.tile.openstreetmap.org/**', (route) => route.abort())
   await page.goto('/')
 })
+
+async function openMenuItem(page: Page, name: 'セッション一覧') {
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page.getByRole('dialog', { name: '設定メニュー' }).getByRole('button', { name }).click()
+}
 
 test('GPS記録を開始して移動し停止するとセッションが保存され、リロード後も残る', async ({
   page,
@@ -29,7 +34,7 @@ test('GPS記録を開始して移動し停止するとセッションが保存�
   await page.getByRole('button', { name: '記録停止' }).click()
   await expect(page.getByText(/セッションを保存しました/)).toBeVisible()
 
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await expect(drawer.getByText('実走行', { exact: true })).toBeVisible()
   await expect(drawer.getByText('モック').first()).toBeVisible()
@@ -37,7 +42,7 @@ test('GPS記録を開始して移動し停止するとセッションが保存�
 
   // リロードしても保持され、ゴーストに選択できる
   await page.reload()
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   await expect(drawer.getByText('実走行', { exact: true })).toBeVisible()
 
   const recordedItem = drawer.locator('li', { hasText: '実走行' }).first()
@@ -69,7 +74,7 @@ test('セッションJSONをインポートすると一覧に表示される', a
     ],
   }
 
-  await page.getByRole('button', { name: 'セッション一覧' }).click()
+  await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await drawer.getByLabel('JSONをインポート').setInputFiles({
     name: 'session.json',

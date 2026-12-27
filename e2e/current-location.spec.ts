@@ -24,7 +24,7 @@ test.describe('位置情報が許可されている場合', () => {
     const marker = page.getByTitle('現在地（矢じりの先頭が現在地）')
     await expect(marker).toBeVisible()
     // モックルートはサンプルであることが分かる
-    await expect(page.getByText(/青いルートはサンプル/)).toBeVisible()
+    await expect(page.getByText('SAMPLE', { exact: true })).toBeVisible()
 
     // 現在地マーカーが地図の中心付近にある（中心が現在地に合っている）
     const mapBox = await page.getByLabel('走行ルート地図').boundingBox()
@@ -63,7 +63,7 @@ test.describe('位置情報が許可されていない場合', () => {
     await expect(page.getByTitle('現在地（矢じりの先頭が現在地）')).toHaveCount(0)
     await expect(page.getByText('現在地を表示中')).toHaveCount(0)
     // 従来のモックルート表示で、サンプルであることが分かる
-    await expect(page.getByText(/青いルートはサンプル/)).toBeVisible()
+    await expect(page.getByText('SAMPLE', { exact: true })).toBeVisible()
     await expect(page.getByText('YOU')).toBeVisible()
     await expect(page.getByText('GP')).toBeVisible()
   })

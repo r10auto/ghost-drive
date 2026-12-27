@@ -46,6 +46,7 @@ function formatDurationLabel(seconds: number): string {
 export default function App() {
   const [message, setMessage] = useState('')
   const [ghostNotice, setGhostNotice] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [destinationPanelOpen, setDestinationPanelOpen] = useState(false)
   const [segmentPanelOpen, setSegmentPanelOpen] = useState(false)
@@ -317,6 +318,7 @@ export default function App() {
         currentRoute={currentRoute}
         ghostRoute={ghostRoute}
         arrivalEstimate={arrivalEstimate}
+        sample={currentRoute.source === 'mock'}
       />
       {recording.pendingDraft && !isRecording && (
         <RecoveryBanner
@@ -325,21 +327,29 @@ export default function App() {
           onDiscard={discardDraft}
         />
       )}
-      <div className="session-controls">
-        {isRecording ? (
-          <button type="button" className="record-button recording" onClick={() => void stopRecording()}>
-            記録停止
-          </button>
-        ) : (
-          <button type="button" className="record-button" onClick={startRecording}>
-            記録開始
-          </button>
-        )}
-        <button type="button" onClick={() => setDrawerOpen(true)}>
-          セッション一覧
+      <button
+        type="button"
+        className="settings-button"
+        aria-label="設定・メニューを開く"
+        aria-expanded={settingsOpen}
+        onClick={() => setSettingsOpen(true)}
+      >
+        ⚙
+      </button>
+      <div className="map-action-rail" aria-label="地図操作">
+        <button
+          type="button"
+          className={orientation === 'heading' ? 'map-action active-heading' : 'map-action'}
+          aria-label={orientation === 'heading' ? 'ヘディングアップ' : 'ノースアップ'}
+          aria-pressed={orientation === 'heading'}
+          onClick={() => setOrientation((value) => (value === 'heading' ? 'north' : 'heading'))}
+        >
+          🧭
         </button>
         <button
           type="button"
+          className="map-action"
+          aria-label={followLocation ? '追従中' : '現在地へ'}
           onClick={() => {
             if (!currentLocation.position) {
               setMessage('現在地を取得できていないため、地図を現在地に移動できません')
@@ -349,53 +359,29 @@ export default function App() {
             setFollowLocation(true)
           }}
         >
-          現在地へ
+          🎯
         </button>
-        <button
-          type="button"
-          aria-pressed={followLocation}
-          onClick={() => {
-            if (!followLocation && !currentLocation.position && !isRecording) {
-              setMessage('現在地を取得できていないため、追従できません')
-              return
-            }
-            setFollowLocation((value) => !value)
-          }}
-        >
-          {followLocation ? '追従中' : '追従オフ'}
-        </button>
-        <button
-          type="button"
-          aria-pressed={orientation === 'heading'}
-          onClick={() => setOrientation((value) => (value === 'heading' ? 'north' : 'heading'))}
-        >
-          {orientation === 'heading' ? 'ヘディングアップ' : 'ノースアップ'}
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            // 地図タップの座標計算は回転中だとずれるため、指定中はノースアップにする
-            setOrientation('north')
-            setPickingDestination(true)
-            setMessage('地図をタップして目的地を指定してください')
-          }}
-        >
-          目的地設定
-        </button>
-        <button type="button" onClick={() => setDestinationPanelOpen(true)}>
-          目的地一覧
-        </button>
-        {destination && (
-          <button type="button" onClick={() => setSegmentPanelOpen(true)}>
-            区間タイム
+        {isRecording ? (
+          <button
+            type="button"
+            className="map-action record-button recording"
+            aria-label="記録停止"
+            onClick={() => void stopRecording()}
+          >
+            ⏹
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="map-action record-button"
+            aria-label="記録開始"
+            onClick={startRecording}
+          >
+            ●
           </button>
         )}
-        <button type="button" onClick={() => setStatsPanelOpen(true)}>
-          統計
-        </button>
-        <button type="button" onClick={() => setBackupPanelOpen(true)}>
-          バックアップ
-        </button>
+      </div>
+      <div className="status-region" aria-live="polite">
         {currentLocation.status === 'loading' && (
           <span className="status-message" role="status">
             現在地を取得中…
@@ -409,11 +395,6 @@ export default function App() {
         {currentLocation.status === 'unavailable' && (
           <span className="status-message warning-message" role="alert">
             現在地を取得できませんでした。位置情報の許可を確認してください
-          </span>
-        )}
-        {currentRoute.source === 'mock' && (
-          <span className="status-message sample-message">
-            青いルートはサンプル（モック）です
           </span>
         )}
         {destination && (
@@ -443,6 +424,43 @@ export default function App() {
           </span>
         )}
       </div>
+      {settingsOpen && (
+        <div className="settings-backdrop" role="dialog" aria-label="設定メニュー">
+          <div className="settings-sheet">
+            <div className="settings-header">
+              <h2>メニュー</h2>
+              <button type="button" aria-label="設定メニューを閉じる" onClick={() => setSettingsOpen(false)}>✕</button>
+            </div>
+            <div className="settings-list">
+              <button type="button" onClick={() => { setSettingsOpen(false); setDrawerOpen(true) }}>
+                <span aria-hidden="true">≡</span><span>セッション一覧</span>
+              </button>
+              <button type="button" onClick={() => {
+                setSettingsOpen(false)
+                setOrientation('north')
+                setPickingDestination(true)
+                setMessage('地図をタップして目的地を指定してください')
+              }}>
+                <span aria-hidden="true">📍</span><span>目的地設定</span>
+              </button>
+              <button type="button" onClick={() => { setSettingsOpen(false); setDestinationPanelOpen(true) }}>
+                <span aria-hidden="true">📋</span><span>目的地一覧</span>
+              </button>
+              <button type="button" onClick={() => { setSettingsOpen(false); setStatsPanelOpen(true) }}>
+                <span aria-hidden="true">📊</span><span>統計</span>
+              </button>
+              <button type="button" onClick={() => { setSettingsOpen(false); setBackupPanelOpen(true) }}>
+                <span aria-hidden="true">💾</span><span>バックアップ</span>
+              </button>
+              {destination && (
+                <button type="button" onClick={() => { setSettingsOpen(false); setSegmentPanelOpen(true) }}>
+                  <span aria-hidden="true">⏱</span><span>区間タイム</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       <PlaybackBar
         isPlaying={playback.isPlaying}
         speed={playback.speed}
