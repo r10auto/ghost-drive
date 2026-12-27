@@ -37,6 +37,25 @@ test('アプリを開くと地図・タイム差・再生コントロールが�
   await expect(page.getByText('ルートB ゴースト')).toBeVisible()
 })
 
+test('タイム差の数値とリード／遅れラベルが重ならずに表示される', async ({ page }) => {
+  const value = page.getByText(/^[+-]\d+(m \d+)?s$|^±0s$/)
+  const label = page.getByText(/^(リード|遅れ)$/)
+  await expect(value).toBeVisible()
+  await expect(label).toBeVisible()
+
+  const valueBox = await value.boundingBox()
+  const labelBox = await label.boundingBox()
+  if (!valueBox || !labelBox) throw new Error('タイム差表示の位置を取得できませんでした')
+
+  // 数値とラベルの表示領域が交差していないこと（issue #32 の回帰防止）
+  const overlaps =
+    valueBox.x < labelBox.x + labelBox.width &&
+    labelBox.x < valueBox.x + valueBox.width &&
+    valueBox.y < labelBox.y + labelBox.height &&
+    labelBox.y < valueBox.y + valueBox.height
+  expect(overlaps).toBe(false)
+})
+
 test('再生すると経過時間が進み、進捗とタイム差が表示される', async ({ page }) => {
   await page.getByRole('button', { name: '10x' }).click()
   await page.getByRole('button', { name: /再生/ }).click()
