@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Destination, DriveRoute, LatLng } from '../types/drive'
-import { getInterpolatedPosition } from '../logic/ghostEngine'
+import { getHeadingAtElapsed, getInterpolatedPosition } from '../logic/ghostEngine'
 
 interface MapViewProps {
   currentRoute: DriveRoute
@@ -20,12 +20,70 @@ interface MapViewProps {
   onMapClick?: (point: LatLng) => void
 }
 
-function markerIcon(className: string, label: string) {
+/**
+ * カーナビ風の三角形（矢じり型）マーカー。
+ * 三角形の先頭（頂点）がアイコンの中心＝正確な位置を指し、
+ * 本体は進行方向の後ろ側に伸びる。ラベルは先頭の後ろに置き、
+ * 位置そのものと誤認されないようにする。
+ */
+function arrowMarkerIcon(className: string, label: string, headingDegrees: number) {
+  const labelOffset = labelOffsetBehind(headingDegrees)
   return L.divIcon({
     className: 'ghost-marker-shell',
-    html: `<div class="ghost-marker ${className}"><span>${label}</span></div>`,
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
+    html:
+      `<div class="nav-marker ${className}">` +
+      `<svg class="nav-arrow" viewBox="0 0 48 48" aria-hidden="true" style="transform: rotate(${headingDegrees}deg)">` +
+      `<polygon points="24,24 12,46 36,46" /></svg>` +
+      `<span class="nav-label" style="transform: translate(-50%, -50%) translate(${labelOffset.x}px, ${labelOffset.y}px)">${label}</span>` +
+      `</div>`,
+    iconSize: [48, 48],
+    iconAnchor: [24, 24],
+  })
+}
+
+/** ラベルを三角形の先頭の後ろ側（進行方向の反対）に置くためのオフセット */
+function labelOffsetBehind(headingDegrees: number) {
+  const radians = (headingDegrees * Math.PI) / 180
+  return { x: -Math.sin(radians) * 17, y: Math.cos(radians) * 17 }
+}
+
+/** 既存マーカーの三角形とラベルを、アイコンを作り直さずに向きだけ更新する */
+function updateArrowHeading(marker: L.Marker, headingDegrees: number) {
+  const element = marker.getElement()
+  if (!element) return
+  const arrow = element.querySelector<SVGElement>('.nav-arrow')
+  if (arrow) arrow.style.transform = `rotate(${headingDegrees}deg)`
+  const label = element.querySelector<HTMLElement>('.nav-label')
+  if (label) {
+    const offset = labelOffsetBehind(headingDegrees)
+    label.style.transform = `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`
+  }
+}
+
+/**
+ * 現在地マーカー。中心の点が現在地で、周囲の精度円は誤差範囲を示す。
+ * ラベルは点の右に置き、中心と誤認されないようにする。
+ */
+function currentLocationIcon() {
+  return L.divIcon({
+    className: 'ghost-marker-shell',
+    html:
+      `<div class="current-location-marker">` +
+      `<span class="current-location-dot"></span>` +
+      `<span class="nav-label marker-current-location-label">現在地</span>` +
+      `</div>`,
+    iconSize: [72, 36],
+    iconAnchor: [36, 18],
+  })
+}
+
+/** 目的地マーカー。ピンの先端（下端中央）が目的地の位置を指す */
+function destinationIcon() {
+  return L.divIcon({
+    className: 'ghost-marker-shell',
+    html: `<div class="destination-marker"><span>GOAL</span></div>`,
+    iconSize: [40, 48],
+    iconAnchor: [20, 48],
   })
 }
 
@@ -40,6 +98,9 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
   const currentLocationMarker = useRef<L.Marker | null>(null)
   const currentLocationCircle = useRef<L.Circle | null>(null)
   const centeredOnCurrentLocation = useRef(false)
+  // 方向が定まらない間（停止中など）は直前の向きを維持する
+  const currentHeading = useRef(0)
+  const ghostHeading = useRef(0)
   const clickHandler = useRef(onMapClick)
   clickHandler.current = onMapClick
   const picking = useRef(pickingDestination)
@@ -116,21 +177,29 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
 
     const currentPosition = getInterpolatedPosition(currentRoute, elapsedSeconds)
     const ghostPosition = getInterpolatedPosition(ghostRoute, elapsedSeconds)
+    currentHeading.current =
+      getHeadingAtElapsed(currentRoute, elapsedSeconds) ?? currentHeading.current
+    ghostHeading.current =
+      getHeadingAtElapsed(ghostRoute, elapsedSeconds) ?? ghostHeading.current
 
     if (currentMarker.current) {
       currentMarker.current.setLatLng([currentPosition.lat, currentPosition.lng])
+      updateArrowHeading(currentMarker.current, currentHeading.current)
     } else {
       currentMarker.current = L.marker([currentPosition.lat, currentPosition.lng], {
-        icon: markerIcon('marker-current', 'YOU'),
+        icon: arrowMarkerIcon('marker-current', 'YOU', currentHeading.current),
+        title: 'YOU（三角形の先頭が現在位置）',
         zIndexOffset: 1000,
       }).addTo(map.current)
     }
 
     if (ghostMarker.current) {
       ghostMarker.current.setLatLng([ghostPosition.lat, ghostPosition.lng])
+      updateArrowHeading(ghostMarker.current, ghostHeading.current)
     } else {
       ghostMarker.current = L.marker([ghostPosition.lat, ghostPosition.lng], {
-        icon: markerIcon('marker-ghost', 'GP'),
+        icon: arrowMarkerIcon('marker-ghost', 'GP', ghostHeading.current),
+        title: 'GP（三角形の先頭がゴーストの位置）',
         zIndexOffset: 900,
       }).addTo(map.current)
     }
@@ -152,7 +221,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       currentLocationMarker.current.setLatLng(latLng)
     } else {
       currentLocationMarker.current = L.marker(latLng, {
-        icon: markerIcon('marker-current-location', '現在地'),
+        icon: currentLocationIcon(),
         title: '現在地',
         zIndexOffset: 1200,
       }).addTo(map.current)
@@ -185,7 +254,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
     }
     if (destination) {
       destinationMarker.current = L.marker([destination.lat, destination.lng], {
-        icon: markerIcon('marker-destination', 'GOAL'),
+        icon: destinationIcon(),
         zIndexOffset: 1100,
       }).addTo(map.current)
     }

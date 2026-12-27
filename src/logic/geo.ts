@@ -22,6 +22,17 @@ export function cumulativeDistances(points: readonly LatLng[]): number[] {
   return distances
 }
 
+/** a から b への方位角（度）。北=0、東=90、南=180、西=270 */
+export function bearingDegrees(a: LatLng, b: LatLng): number {
+  const lat1 = (a.lat * Math.PI) / 180
+  const lat2 = (b.lat * Math.PI) / 180
+  const deltaLng = ((b.lng - a.lng) * Math.PI) / 180
+  const y = Math.sin(deltaLng) * Math.cos(lat2)
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLng)
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360
+}
+
 export function calculateTotalDistance(points: readonly LatLng[]): number {
   if (points.length < 2) return 0
   const distances = cumulativeDistances(points)
