@@ -74,6 +74,7 @@ export function useSessions(setMessage: (message: string) => void) {
     setCurrentRouteId,
     setGhostRouteId,
     saveSession,
+    refreshSessions: refresh,
     handleDelete,
     handleRename,
     handleImport,

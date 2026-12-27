@@ -45,3 +45,8 @@ export function saveSelectedDestinationId(id: string | null): void {
   if (id) globalThis.localStorage.setItem(SELECTED_KEY, id)
   else globalThis.localStorage.removeItem(SELECTED_KEY)
 }
+
+/** 全目的地を置き換える（バックアップ復元用。選択中IDは呼び出し側で整合させる） */
+export async function replaceAllDestinations(destinations: Destination[]): Promise<void> {
+  globalThis.localStorage.setItem(DESTINATIONS_KEY, JSON.stringify(destinations))
+}
