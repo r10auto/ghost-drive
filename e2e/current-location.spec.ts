@@ -21,7 +21,7 @@ test.describe('位置情報が許可されている場合', () => {
     await page.goto('/')
 
     await expect(page.getByText('現在地を表示中')).toBeVisible()
-    const marker = page.getByTitle('現在地')
+    const marker = page.getByTitle('現在地（矢じりの先頭が現在地）')
     await expect(marker).toBeVisible()
     // モックルートはサンプルであることが分かる
     await expect(page.getByText(/青いルートはサンプル/)).toBeVisible()
@@ -38,12 +38,12 @@ test.describe('位置情報が許可されている場合', () => {
 
   test('記録中は現在地マーカーが記録軌跡と重ならない', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByTitle('現在地')).toBeVisible()
+    await expect(page.getByTitle('現在地（矢じりの先頭が現在地）')).toBeVisible()
 
     await page.getByRole('button', { name: '記録開始' }).click()
     await expect(page.getByRole('button', { name: '記録停止' })).toBeVisible()
     // 記録中は軌跡側（YOU）だけが表示され、現在地マーカーは隠れる
-    await expect(page.getByTitle('現在地')).toHaveCount(0)
+    await expect(page.getByTitle('現在地（矢じりの先頭が現在地）')).toHaveCount(0)
     await expect(page.getByText('YOU')).toBeVisible()
   })
 })
@@ -60,7 +60,7 @@ test.describe('位置情報が許可されていない場合', () => {
       timeout: 15_000,
     })
     // 現在地マーカーは出さない（現在地らしく見せない）
-    await expect(page.getByTitle('現在地')).toHaveCount(0)
+    await expect(page.getByTitle('現在地（矢じりの先頭が現在地）')).toHaveCount(0)
     await expect(page.getByText('現在地を表示中')).toHaveCount(0)
     // 従来のモックルート表示で、サンプルであることが分かる
     await expect(page.getByText(/青いルートはサンプル/)).toBeVisible()

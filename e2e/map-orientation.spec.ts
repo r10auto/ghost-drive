@@ -17,7 +17,7 @@ test.describe('位置情報が許可されている場合', () => {
 
   test('現在地ボタンを押すと地図中心が現在地に戻る', async ({ page }) => {
     await page.goto('/')
-    const marker = page.getByTitle('現在地')
+    const marker = page.getByTitle('現在地（矢じりの先頭が現在地）')
     await expect(marker).toBeVisible()
 
     // 地図をドラッグして現在地を中心からずらす
@@ -53,7 +53,7 @@ test.describe('位置情報が許可されている場合', () => {
     context,
   }) => {
     await page.goto('/')
-    await expect(page.getByTitle('現在地')).toBeVisible()
+    await expect(page.getByTitle('現在地（矢じりの先頭が現在地）')).toBeVisible()
 
     // 東へ移動して進行方向を東（90度）にする
     await context.setGeolocation({ latitude: 35.681236, longitude: 139.768125 })
@@ -119,7 +119,7 @@ test.describe('現在地追従（issue #40）', () => {
     context,
   }) => {
     await page.goto('/')
-    const marker = page.getByTitle('現在地')
+    const marker = page.getByTitle('現在地（矢じりの先頭が現在地）')
     await expect(marker).toBeVisible()
 
     await page.getByRole('button', { name: '現在地へ' }).click()

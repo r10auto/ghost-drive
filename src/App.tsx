@@ -292,6 +292,7 @@ export default function App() {
         destination={destination}
         currentLocation={currentLocation.position}
         currentLocationAccuracyM={currentLocation.accuracyM}
+        currentLocationHeadingDegrees={currentLocation.headingDegrees}
         isRecording={isRecording}
         pickingDestination={pickingDestination}
         orientation={orientation}
