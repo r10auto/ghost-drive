@@ -43,7 +43,10 @@ test('GPS記録を開始して移動し停止するとセッションが保存�
   const recordedItem = drawer.locator('li', { hasText: '実走行' }).first()
   await recordedItem.getByRole('button', { name: 'ゴースト（赤）に設定' }).click()
   await page.getByRole('button', { name: '閉じる' }).click()
-  await expect(page.getByText(/実走行 .* ゴースト/)).toBeVisible()
+  // 目的地未設定なので日時ベースの自動名（例: 12/27朝）がゴースト名になる
+  await expect(
+    page.getByText(/\d+\/\d+(朝|昼|午後|夕方|夜|深夜) ゴースト/),
+  ).toBeVisible()
 
   // 再生できる
   await page.getByRole('button', { name: '10x' }).click()

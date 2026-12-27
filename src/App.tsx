@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { DeltaHud } from './components/DeltaHud'
 import { MapView } from './components/MapView'
 import { PlaybackBar } from './components/PlaybackBar'
+import { RecoveryBanner } from './components/RecoveryBanner'
 import { SessionDrawer } from './components/SessionDrawer'
 import { DestinationPanel } from './components/DestinationPanel'
 import { mockRoutes } from './data/mockRoutes'
 import { usePlayback } from './hooks/usePlayback'
+import { useRecording } from './hooks/useRecording'
 import { useSessions } from './hooks/useSessions'
 import { useDestinations } from './hooks/useDestinations'
 import { useCurrentLocation } from './hooks/useCurrentLocation'
@@ -15,27 +17,32 @@ import {
   ARRIVAL_RADIUS_M,
   calculateDeltaToDestination,
   distanceToDestination,
+  findBestGhostCandidate,
   ghostElapsedAtRemaining,
   isGhostCandidate,
 } from './logic/destination'
-import { startGpsRecording, type GpsRecorder } from './services/gpsRecorder'
 import { downloadSessionJson } from './services/driveStorage'
-import type { DriveSession, LatLng, TrackPoint } from './types/drive'
+import type { DriveSession, LatLng } from './types/drive'
+
+function formatDurationLabel(seconds: number): string {
+  const minutes = Math.floor(seconds / 60)
+  const secs = Math.round(seconds % 60)
+  return minutes > 0 ? `${minutes}分${secs}秒` : `${secs}秒`
+}
 
 export default function App() {
   const [message, setMessage] = useState('')
+  const [ghostNotice, setGhostNotice] = useState('')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [destinationPanelOpen, setDestinationPanelOpen] = useState(false)
   const [pickingDestination, setPickingDestination] = useState(false)
   const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
   const arrivedRef = useRef(false)
-  const [isRecording, setIsRecording] = useState(false)
-  const [recordedPoints, setRecordedPoints] = useState<TrackPoint[]>([])
-  const recorder = useRef<GpsRecorder | null>(null)
-  const recordingStartedAt = useRef(0)
+  const autoGhostForRef = useRef<string | null>(null)
 
   const {
     sessions,
+    sessionsLoaded,
     currentRoute: selectedCurrentRoute,
     ghostRoute,
     currentRouteId,
@@ -47,6 +54,15 @@ export default function App() {
     handleRename,
     handleImport,
   } = useSessions(setMessage)
+  const { destinations, destination, selectedId, select, addDestination, removeDestination } =
+    useDestinations()
+  const recording = useRecording({
+    destinationName: destination?.name ?? null,
+    existingSessionNames: sessions.map((session) => session.name),
+    saveSession,
+    setMessage,
+  })
+  const { isRecording, recordedPoints } = recording
 
   // 記録中は記録中の軌跡を再生ルート（青）として並走表示する
   const liveRoute: DriveSession | null =
@@ -56,7 +72,7 @@ export default function App() {
           name: '記録中',
           shortName: '記録中',
           source: 'recorded',
-          createdAt: new Date(recordingStartedAt.current).toISOString(),
+          createdAt: new Date(recording.startedAtMs).toISOString(),
           totalDurationSec: Math.max(recordedPoints[recordedPoints.length - 1].elapsedSeconds, 1),
           totalDistanceM: calculateTotalDistance(recordedPoints),
           points: recordedPoints,
@@ -65,8 +81,6 @@ export default function App() {
   const currentRoute = liveRoute ?? selectedCurrentRoute
   const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
 
-  const { destinations, destination, selectedId, select, addDestination, removeDestination } =
-    useDestinations()
   const currentLocation = useCurrentLocation()
   const playback = usePlayback(endSeconds, isRecording)
   const { elapsedSeconds, setElapsedSeconds } = playback
@@ -79,14 +93,37 @@ export default function App() {
   const ghostMismatch = !!destination && !isGhostCandidate(ghostRoute, destination)
   const remainingM = destination ? distanceToDestination(currentPosition, destination) : null
 
+  // 目的地選択時（起動時に選択済みの場合を含む）にベストゴーストを自動選択する。
+  // 同じ目的地に対しては一度だけ行い、手動切替を上書きしない。
+  useEffect(() => {
+    if (!destination) {
+      autoGhostForRef.current = null
+      setGhostNotice('')
+      return
+    }
+    if (!sessionsLoaded || autoGhostForRef.current === destination.id) return
+    autoGhostForRef.current = destination.id
+    const best = findBestGhostCandidate(sessions, destination, currentRouteId)
+    if (best) {
+      setGhostRouteId(best.id)
+      setGhostNotice(
+        `ベストゴーストを自動選択しました: ${best.name}（所要時間 ${formatDurationLabel(best.totalDurationSec)}）`,
+      )
+    } else {
+      setGhostNotice('この目的地のゴースト候補（終点が500m以内のセッション）がまだありません')
+    }
+    // sessions / currentRouteId は自動選択時点の値を使えばよい（目的地ごとに一度だけ）
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [destination, sessionsLoaded])
+
   // 記録中の経過時間
   useEffect(() => {
     if (!isRecording) return
     const timer = window.setInterval(() => {
-      setElapsedSeconds((Date.now() - recordingStartedAt.current) / 1000)
+      setElapsedSeconds((Date.now() - recording.startedAtMs) / 1000)
     }, 250)
     return () => window.clearInterval(timer)
-  }, [isRecording, setElapsedSeconds])
+  }, [isRecording, recording.startedAtMs, setElapsedSeconds])
 
   // 到達判定: 一度目的地から離れた状態を経て、半径内に入ったら自動停止
   useEffect(() => {
@@ -107,54 +144,50 @@ export default function App() {
     arrivedRef.current = false
     playback.setIsPlaying(false)
     setElapsedSeconds(0)
-    setRecordedPoints([])
-    setMessage('GPS記録中です')
-    recordingStartedAt.current = Date.now()
-    setIsRecording(true)
-    recorder.current = startGpsRecording({
-      onPoint: (point) => setRecordedPoints((previous) => [...previous, point]),
-      onError: (errorMessage) => setMessage(errorMessage),
-    })
+    recording.start()
   }
 
   const stopRecording = async (arrived = false) => {
-    recorder.current?.stop()
-    recorder.current = null
-    setIsRecording(false)
-
-    if (recordedPoints.length < 2) {
+    const result = await recording.stop()
+    if (result === null) return
+    setElapsedSeconds(0)
+    if (result === 'too-few') {
       setMessage('記録点が少なすぎるため保存しませんでした')
-      setElapsedSeconds(0)
       return
     }
-
-    const now = new Date()
-    const name = `実走行 ${now.toLocaleString('ja-JP')}`
-    const session: DriveSession = {
-      id: crypto.randomUUID(),
-      name,
-      shortName: name,
-      source: 'recorded',
-      createdAt: now.toISOString(),
-      totalDurationSec: recordedPoints[recordedPoints.length - 1].elapsedSeconds,
-      totalDistanceM: calculateTotalDistance(recordedPoints),
-      points: recordedPoints,
-    }
-    await saveSession(session)
+    const session = result
     setCurrentRouteId(session.id)
-    setElapsedSeconds(0)
     if (arrived && destination) {
       const ghostArrival = ghostElapsedAtRemaining(ghostRoute, destination, ARRIVAL_RADIUS_M)
       const finalDelta =
         ghostArrival === null ? null : Math.round(ghostArrival - session.totalDurationSec)
       setMessage(
         finalDelta === null
-          ? `目的地に到達しました。セッションを保存しました: ${name}`
+          ? `目的地に到達しました。セッションを保存しました: ${session.name}`
           : `目的地に到達しました。最終タイム差は${finalDelta >= 0 ? '+' : ''}${finalDelta}秒です`,
       )
     } else {
-      setMessage(`セッションを保存しました: ${name}`)
+      setMessage(`セッションを保存しました: ${session.name}`)
     }
+  }
+
+  const recoverDraft = async () => {
+    const session = await recording.recoverDraft()
+    if (!session) return
+    setCurrentRouteId(session.id)
+    setElapsedSeconds(0)
+    setMessage(`中断した記録を復旧しました: ${session.name}`)
+  }
+
+  const discardDraft = () => {
+    recording.discardDraft()
+    setMessage('中断した記録を破棄しました')
+  }
+
+  // 手動でゴーストを切り替えたら自動選択の表示は消す
+  const selectGhostManually = (id: string) => {
+    setGhostRouteId(id)
+    setGhostNotice('')
   }
 
   return (
@@ -180,6 +213,13 @@ export default function App() {
         currentRoute={currentRoute}
         ghostRoute={ghostRoute}
       />
+      {recording.pendingDraft && !isRecording && (
+        <RecoveryBanner
+          draft={recording.pendingDraft}
+          onRecover={() => void recoverDraft()}
+          onDiscard={discardDraft}
+        />
+      )}
       <div className="session-controls">
         {isRecording ? (
           <button type="button" className="record-button recording" onClick={() => void stopRecording()}>
@@ -231,9 +271,19 @@ export default function App() {
             {remainingM !== null && `（残り${Math.round(remainingM)}m）`}
           </span>
         )}
+        {ghostNotice && (
+          <span className="status-message ghost-notice" role="status">
+            {ghostNotice}
+          </span>
+        )}
         {ghostMismatch && (
           <span className="status-message warning-message" role="alert">
             選択中のゴーストは目的地が違うため、タイム差は参考値です
+          </span>
+        )}
+        {isRecording && (
+          <span className="status-message recording-note">
+            記録は自動保存されます。画面ロック・アプリ切替中はGPSが止まり、その区間は直線で補間されます
           </span>
         )}
         {message && (
@@ -250,7 +300,7 @@ export default function App() {
         onToggle={playback.toggle}
         onReset={playback.reset}
         onSpeedChange={playback.setSpeed}
-        onGhostRouteChange={setGhostRouteId}
+        onGhostRouteChange={selectGhostManually}
       />
       <SessionDrawer
         open={drawerOpen}
@@ -263,7 +313,7 @@ export default function App() {
           setElapsedSeconds(0)
         }}
         onSelectGhost={(id) => {
-          setGhostRouteId(id)
+          selectGhostManually(id)
           setElapsedSeconds(0)
         }}
         onDelete={(session) => void handleDelete(session)}

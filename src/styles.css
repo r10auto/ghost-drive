@@ -561,3 +561,32 @@ button {
 
 .marker-current-location { background: #1e8449; font-size: 8px; }
 .sample-message { padding: 2px 8px; border: 1px solid rgba(156,190,220,.35); border-radius: 999px; background: rgba(7,16,29,.85); font-weight: 700; }
+
+.recovery-banner {
+  position: absolute;
+  z-index: 900;
+  left: 50%;
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 250px);
+  width: min(720px, calc(100% - 24px));
+  transform: translateX(-50%);
+  padding: 14px 16px;
+  border: 1px solid rgba(255, 193, 7, 0.55);
+  border-radius: 14px;
+  background: rgba(43, 32, 4, 0.96);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.4);
+  color: #fff7e0;
+}
+.recovery-banner p { margin: 0 0 10px; font-size: 14px; font-weight: 700; }
+.recovery-actions { display: flex; gap: 8px; }
+.recovery-actions button {
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 247, 224, 0.4);
+  background: transparent;
+  color: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+.recovery-actions .recovery-recover { background: #287fd8; border-color: #287fd8; color: #fff; }
+.ghost-notice { color: #a7e8c5; font-weight: 700; }
+.recording-note { max-width: 420px; }
