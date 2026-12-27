@@ -97,3 +97,20 @@ test('矢じりは頂点4つの凹四角形で、後方中央がへこんでい�
     expect(notch[0]).toBeLessThan(rearRight[0])
   }
 })
+
+test('現在地もYOUと同じ矢じり型マーカーで表示される', async ({ page }) => {
+  const marker = page.getByTitle('現在地（矢じりの先頭が現在地）')
+  await expect(marker).toBeVisible()
+  await expect(marker.getByText('現在地')).toBeVisible()
+
+  const points = await marker.locator('polygon').getAttribute('points')
+  const vertices = (points ?? '')
+    .trim()
+    .split(/\s+/)
+    .map((pair) => pair.split(',').map(Number))
+  // YOU/GPと同じ頂点4つの凹四角形で、先頭がアイコン中心＝現在地
+  expect(vertices).toHaveLength(4)
+  expect(vertices[0]).toEqual([24, 24])
+  expect(vertices[2][1]).toBeLessThan(vertices[1][1])
+  expect(vertices[2][1]).toBeLessThan(vertices[3][1])
+})

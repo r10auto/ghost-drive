@@ -31,10 +31,22 @@ button {
   background: #08111f;
 }
 
-.map-view {
+.map-viewport {
   position: absolute;
   inset: 0;
+  overflow: hidden;
   background: #111c29;
+}
+
+/* ヘディングアップ回転時に四隅が欠けないよう、地図自体は画面より大きく取る */
+.map-view {
+  position: absolute;
+  width: 220%;
+  height: 220%;
+  left: -60%;
+  top: -60%;
+  background: #111c29;
+  transition: transform 0.35s linear;
 }
 
 .leaflet-tile-pane {
@@ -288,7 +300,8 @@ button {
 
 /* ズームコントロールはHUDの下に置き、再生バーと重ならないようにする */
 .leaflet-top.leaflet-left {
-  top: 168px;
+  top: calc(27.27% + 168px);
+  left: calc(27.27% + 10px);
 }
 
 .ghost-marker-shell {
@@ -351,31 +364,15 @@ button {
   background: #ff695f;
 }
 
-/* 現在地マーカー。中心の点が現在地、精度円は誤差範囲 */
-.current-location-marker {
-  position: relative;
-  width: 72px;
-  height: 36px;
+/* 現在地もYOUと同じ矢じり。色だけ緑にして区別する（精度円は誤差範囲） */
+.marker-location .nav-arrow polygon {
+  fill: #1e8449;
 }
 
-.current-location-dot {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 14px;
-  height: 14px;
-  border: 3px solid #fff;
-  border-radius: 50%;
+.marker-location .nav-label {
   background: #1e8449;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
-  transform: translate(-50%, -50%);
 }
 
-.marker-current-location-label {
-  left: calc(50% + 26px);
-  background: #1e8449;
-  transform: translate(-50%, -50%);
-}
 
 /* 目的地マーカー。ピンの先端（下端中央）が目的地の位置を指す */
 .destination-marker {
@@ -461,7 +458,7 @@ button {
   }
 
   .leaflet-top.leaflet-left {
-    top: 152px;
+    top: calc(27.27% + 152px);
   }
 }
 
@@ -475,6 +472,10 @@ button {
   align-items: center;
   width: min(720px, calc(100% - 24px));
   transform: translateX(-50%);
+}
+
+.session-controls button[aria-pressed='true'] {
+  background: #287fd8;
 }
 
 .session-controls button {

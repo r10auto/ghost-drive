@@ -13,11 +13,25 @@ interface MapViewProps {
   currentLocation?: LatLng | null
   /** 現在地の水平精度 (m) */
   currentLocationAccuracyM?: number | null
+  /** 現在地の進行方向（度）。判定できない間は null */
+  currentLocationHeadingDegrees?: number | null
   /** 記録中は記録軌跡（YOU）と重なるため現在地マーカーを隠す */
   isRecording?: boolean
   /** true の間、地図タップで目的地を指定できる */
   pickingDestination?: boolean
   onMapClick?: (point: LatLng) => void
+  /** 'heading' の間、進行方向が上になるよう地図を回転する */
+  orientation?: 'north' | 'heading'
+  /** ヘディングアップ時の進行方向（度、北=0・東=90） */
+  headingDegrees?: number
+  /** 値が変わるたびに現在地へ地図中心を移動する */
+  centerRequest?: number
+  /** true の間、followPosition の移動に合わせて地図がスクロールする */
+  follow?: boolean
+  /** 追従対象の位置（記録中は記録中の最新点、それ以外は現在地） */
+  followPosition?: LatLng | null
+  /** ユーザーが地図を手動ドラッグしたときに呼ばれる（追従解除用） */
+  onManualMove?: () => void
 }
 
 /**
@@ -27,7 +41,7 @@ interface MapViewProps {
  * 後ろ側に伸びる。ラベルは先頭の後ろに置き、位置そのものと
  * 誤認されないようにする。
  */
-function arrowMarkerIcon(className: string, label: string, headingDegrees: number) {
+function arrowMarkerIcon(className: string, label: string, headingDegrees: number, mapBearing = 0) {
   const labelOffset = labelOffsetBehind(headingDegrees)
   return L.divIcon({
     className: 'ghost-marker-shell',
@@ -35,7 +49,7 @@ function arrowMarkerIcon(className: string, label: string, headingDegrees: numbe
       `<div class="nav-marker ${className}">` +
       `<svg class="nav-arrow" viewBox="0 0 48 48" aria-hidden="true" style="transform: rotate(${headingDegrees}deg)">` +
       `<polygon points="24,24 10,46 24,38 38,46" /></svg>` +
-      `<span class="nav-label" style="transform: translate(-50%, -50%) translate(${labelOffset.x}px, ${labelOffset.y}px)">${label}</span>` +
+      `<span class="nav-label" style="transform: translate(-50%, -50%) translate(${labelOffset.x}px, ${labelOffset.y}px) rotate(${mapBearing}deg)">${label}</span>` +
       `</div>`,
     iconSize: [48, 48],
     iconAnchor: [24, 24],
@@ -45,11 +59,11 @@ function arrowMarkerIcon(className: string, label: string, headingDegrees: numbe
 /** ラベルを矢じりの先頭の後ろ側（進行方向の反対）に置くためのオフセット */
 function labelOffsetBehind(headingDegrees: number) {
   const radians = (headingDegrees * Math.PI) / 180
-  return { x: -Math.sin(radians) * 17, y: Math.cos(radians) * 17 }
+  return { x: -Math.sin(radians) * 27, y: Math.cos(radians) * 27 }
 }
 
 /** 既存マーカーの矢じりとラベルを、アイコンを作り直さずに向きだけ更新する */
-function updateArrowHeading(marker: L.Marker, headingDegrees: number) {
+function updateArrowHeading(marker: L.Marker, headingDegrees: number, mapBearing = 0) {
   const element = marker.getElement()
   if (!element) return
   const arrow = element.querySelector<SVGElement>('.nav-arrow')
@@ -57,38 +71,21 @@ function updateArrowHeading(marker: L.Marker, headingDegrees: number) {
   const label = element.querySelector<HTMLElement>('.nav-label')
   if (label) {
     const offset = labelOffsetBehind(headingDegrees)
-    label.style.transform = `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px)`
+    label.style.transform = `translate(-50%, -50%) translate(${offset.x}px, ${offset.y}px) rotate(${mapBearing}deg)`
   }
 }
 
-/**
- * 現在地マーカー。中心の点が現在地で、周囲の精度円は誤差範囲を示す。
- * ラベルは点の右に置き、中心と誤認されないようにする。
- */
-function currentLocationIcon() {
-  return L.divIcon({
-    className: 'ghost-marker-shell',
-    html:
-      `<div class="current-location-marker">` +
-      `<span class="current-location-dot"></span>` +
-      `<span class="nav-label marker-current-location-label">現在地</span>` +
-      `</div>`,
-    iconSize: [72, 36],
-    iconAnchor: [36, 18],
-  })
-}
-
 /** 目的地マーカー。ピンの先端（下端中央）が目的地の位置を指す */
-function destinationIcon() {
+function destinationIcon(mapBearing = 0) {
   return L.divIcon({
     className: 'ghost-marker-shell',
-    html: `<div class="destination-marker"><span>GOAL</span></div>`,
+    html: `<div class="destination-marker"><span style="transform: rotate(${mapBearing}deg)">GOAL</span></div>`,
     iconSize: [40, 48],
     iconAnchor: [20, 48],
   })
 }
 
-export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, isRecording, pickingDestination, onMapClick }: MapViewProps) {
+export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, currentLocationHeadingDegrees, isRecording, pickingDestination, onMapClick, orientation = 'north', headingDegrees = 0, centerRequest = 0, follow = false, followPosition = null, onManualMove }: MapViewProps) {
   const mapElement = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const currentMarker = useRef<L.Marker | null>(null)
@@ -102,10 +99,21 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
   // 方向が定まらない間（停止中など）は直前の向きを維持する
   const currentHeading = useRef(0)
   const ghostHeading = useRef(0)
+  const locationHeading = useRef(0)
   const clickHandler = useRef(onMapClick)
   clickHandler.current = onMapClick
   const picking = useRef(pickingDestination)
   picking.current = pickingDestination
+  const manualMoveHandler = useRef(onManualMove)
+  manualMoveHandler.current = onManualMove
+  const following = useRef(follow)
+  following.current = follow
+  // ヘディングアップ時の地図回転角。連続角で保持し、359度→0度で大きく逆回転しないようにする
+  const mapBearingRef = useRef(0)
+  const targetBearing = orientation === 'heading' ? headingDegrees : 0
+  const bearingDelta = ((targetBearing - mapBearingRef.current + 540) % 360) - 180
+  mapBearingRef.current += bearingDelta
+  const mapBearing = mapBearingRef.current
 
   // 地図の生成は一度だけ
   useEffect(() => {
@@ -118,6 +126,10 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       maxZoom: 19,
     }).addTo(map.current)
     L.control.zoom({ position: 'topleft' }).addTo(map.current)
+    // 手動ドラッグしたら追従を解除する（プログラムによるsetViewでは発火しない）
+    map.current.on('dragstart', () => {
+      if (following.current) manualMoveHandler.current?.()
+    })
     map.current.on('click', (event: L.LeafletMouseEvent) => {
       if (picking.current) {
         clickHandler.current?.({ lat: event.latlng.lat, lng: event.latlng.lng })
@@ -129,7 +141,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
   const fitKey = `${currentRoute.id}:${ghostRoute.id}`
   const lastFitKey = useRef('')
   useEffect(() => {
-    if (!map.current || currentRoute.id === 'recording-live') return
+    if (!map.current || currentRoute.id === 'recording-live' || following.current) return
     if (lastFitKey.current === fitKey) return
     lastFitKey.current = fitKey
     const coordinates = [
@@ -185,10 +197,10 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
 
     if (currentMarker.current) {
       currentMarker.current.setLatLng([currentPosition.lat, currentPosition.lng])
-      updateArrowHeading(currentMarker.current, currentHeading.current)
+      updateArrowHeading(currentMarker.current, currentHeading.current, mapBearing)
     } else {
       currentMarker.current = L.marker([currentPosition.lat, currentPosition.lng], {
-        icon: arrowMarkerIcon('marker-current', 'YOU', currentHeading.current),
+        icon: arrowMarkerIcon('marker-current', 'YOU', currentHeading.current, mapBearing),
         title: 'YOU（矢じりの先頭が現在位置）',
         zIndexOffset: 1000,
       }).addTo(map.current)
@@ -196,15 +208,15 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
 
     if (ghostMarker.current) {
       ghostMarker.current.setLatLng([ghostPosition.lat, ghostPosition.lng])
-      updateArrowHeading(ghostMarker.current, ghostHeading.current)
+      updateArrowHeading(ghostMarker.current, ghostHeading.current, mapBearing)
     } else {
       ghostMarker.current = L.marker([ghostPosition.lat, ghostPosition.lng], {
-        icon: arrowMarkerIcon('marker-ghost', 'GP', ghostHeading.current),
+        icon: arrowMarkerIcon('marker-ghost', 'GP', ghostHeading.current, mapBearing),
         title: 'GP（矢じりの先頭がゴーストの位置）',
         zIndexOffset: 900,
       }).addTo(map.current)
     }
-  }, [currentRoute, ghostRoute, elapsedSeconds])
+  }, [currentRoute, ghostRoute, elapsedSeconds, mapBearing])
 
   // 現在地マーカーと精度円。初回取得時だけ地図中心を現在地に合わせる
   // （その後の移動や再生で地図が勝手に動かないようにする）
@@ -218,12 +230,15 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       return
     }
     const latLng: [number, number] = [currentLocation.lat, currentLocation.lng]
+    // YOUと同じ矢じりマーク。先頭が現在地を指し、進行方向を向く（不明な間は直前の向き）
+    locationHeading.current = currentLocationHeadingDegrees ?? locationHeading.current
     if (currentLocationMarker.current) {
       currentLocationMarker.current.setLatLng(latLng)
+      updateArrowHeading(currentLocationMarker.current, locationHeading.current, mapBearing)
     } else {
       currentLocationMarker.current = L.marker(latLng, {
-        icon: currentLocationIcon(),
-        title: '現在地',
+        icon: arrowMarkerIcon('marker-location', '現在地', locationHeading.current, mapBearing),
+        title: '現在地（矢じりの先頭が現在地）',
         zIndexOffset: 1200,
       }).addTo(map.current)
     }
@@ -245,7 +260,7 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       centeredOnCurrentLocation.current = true
       map.current.setView(latLng, Math.max(map.current.getZoom() || 0, 15))
     }
-  }, [currentLocation, currentLocationAccuracyM, isRecording])
+  }, [currentLocation, currentLocationAccuracyM, currentLocationHeadingDegrees, isRecording, mapBearing])
 
   useEffect(() => {
     if (!map.current) return
@@ -255,11 +270,44 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
     }
     if (destination) {
       destinationMarker.current = L.marker([destination.lat, destination.lng], {
-        icon: destinationIcon(),
+        icon: destinationIcon(mapBearing),
         zIndexOffset: 1100,
       }).addTo(map.current)
     }
-  }, [destination])
+  }, [destination, mapBearing])
 
-  return <div ref={mapElement} className="map-view" aria-label="走行ルート地図" />
+  // 追従: 現在地（記録中は最新点）の移動に合わせて地図をスクロールする
+  const wasFollowing = useRef(false)
+  useEffect(() => {
+    if (!map.current) return
+    if (follow && followPosition) {
+      const zoom = wasFollowing.current
+        ? map.current.getZoom() || 15
+        : Math.max(map.current.getZoom() || 0, 15)
+      map.current.setView([followPosition.lat, followPosition.lng], zoom, { animate: false })
+    }
+    wasFollowing.current = follow
+  }, [follow, followPosition])
+
+  // 現在地ボタン: 押されるたびに現在地へ中心を移動する
+  const lastCenterRequest = useRef(0)
+  useEffect(() => {
+    if (!map.current || centerRequest === 0 || centerRequest === lastCenterRequest.current) return
+    lastCenterRequest.current = centerRequest
+    if (currentLocation) {
+      map.current.setView([currentLocation.lat, currentLocation.lng], Math.max(map.current.getZoom() || 0, 15))
+    }
+    // currentLocation はボタン押下時点の値を使えばよい
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centerRequest])
+
+  return (
+    <div className="map-viewport" aria-label="走行ルート地図">
+      <div
+        ref={mapElement}
+        className="map-view"
+        style={{ transform: `rotate(${-mapBearing}deg)` }}
+      />
+    </div>
+  )
 }
