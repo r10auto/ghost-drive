@@ -68,9 +68,11 @@ export function SessionDrawer({
         </label>
         <label className="import-button">
           GPXをインポート
+          {/* acceptを指定しない。iOSは.gpxを既知の形式として認識せず、
+              acceptがあるとファイル選択画面でグレーアウトして選べなくなる。
+              GPX以外を選んだ場合はパースエラーで弾かれる */}
           <input
             type="file"
-            accept=".gpx,application/gpx+xml"
             aria-label="GPXをインポート"
             onChange={(event) => {
               const file = event.target.files?.[0]

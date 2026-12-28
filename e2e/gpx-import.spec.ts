@@ -110,3 +110,21 @@ test('壊れたGPXや時刻のないGPXはエラーになり、既存セッシ�
   await expect(page.getByText(/時刻がありません/)).toBeVisible()
   await expect(drawer.getByText('会社へのドライブ')).toBeVisible()
 })
+
+test('GPXのファイル選択に形式制限がなく、GPX以外を選ぶとエラーになる', async ({ page }) => {
+  await openMenuItem(page, 'セッション一覧')
+  const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
+  const gpxInput = drawer.getByLabel('GPXをインポート')
+
+  // iOSは.gpxを既知の形式として認識しないため、acceptで制限すると
+  // ファイル選択画面で.gpxがグレーアウトして選べなくなる（issue #46）
+  await expect(gpxInput).not.toHaveAttribute('accept', /.*/)
+
+  // 制限がない代わりに、GPX以外のファイルはパースエラーで弾かれる
+  await gpxInput.setInputFiles({
+    name: 'memo.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('ただのメモ'),
+  })
+  await expect(page.getByText(/GPXのインポートに失敗しました/)).toBeVisible()
+})
