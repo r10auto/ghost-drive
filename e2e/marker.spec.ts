@@ -26,7 +26,7 @@ test('YOUとGPが矢じり型マーカーで表示され、進行方向を向い
   await expect(page.getByText('YOU')).toBeVisible()
   await expect(page.getByText('GP')).toBeVisible()
 
-  // ルートAは東向き、ルートBは南東向きに走り出す
+  // サンプルAは東向き、サンプルBは南東向きに走り出す
   const youHeading = await headingDegrees(you)
   const gpHeading = await headingDegrees(gp)
   expect(youHeading).toBeGreaterThan(70)
@@ -64,13 +64,13 @@ test('ゴーストのルートを切り替えると矢じりの向きが進行�
 }) => {
   const gp = page.getByTitle('GP（矢じりの先頭がゴーストの位置）')
   await expect(gp).toBeVisible()
-  // ルートBは南東向きに走り出す
+  // サンプルBは南東向きに走り出す
   const initialHeading = await headingDegrees(gp)
   expect(initialHeading).toBeGreaterThan(110)
 
-  await page.getByRole('button', { name: 'ルートA', exact: true }).click()
+  await page.getByLabel('ゴースト（比較相手）').selectOption({ label: 'サンプルA（メインルート）' })
 
-  // ルートAは東向きなので、向きも東（約90度）に変わる
+  // サンプルAは東向きなので、向きも東（約90度）に変わる
   await expect
     .poll(() => headingDegrees(gp), { message: '進行方向に合わせて向きが変わること' })
     .toBeLessThan(110)

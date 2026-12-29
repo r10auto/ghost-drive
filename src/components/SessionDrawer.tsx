@@ -53,6 +53,10 @@ export function SessionDrawer({
             ✕
           </button>
         </div>
+        <p className="drawer-note">
+          ゴーストは「これから走るルート」以外の比較相手です。記録していないときは、
+          振り返りとして過去の2セッション同士も比較できます。
+        </p>
         <label className="import-button">
           JSONをインポート
           <input
@@ -87,7 +91,7 @@ export function SessionDrawer({
               <div className="session-meta">
                 <strong>{session.name}</strong>
                 <span className={`source-badge source-${session.source}`}>
-                  {session.source === 'mock' ? 'モック' : '実走行'}
+                  {session.source === 'mock' ? 'サンプル' : '実走行'}
                 </span>
                 {destination &&
                   (isGhostCandidate(session, destination) ? (
@@ -107,7 +111,7 @@ export function SessionDrawer({
                   className={currentRouteId === session.id ? 'active-current' : ''}
                   onClick={() => onSelectCurrent(session.id)}
                 >
-                  再生ルート（青）に設定
+                  振り返り再生（青）に設定
                 </button>
                 <button
                   type="button"
@@ -120,7 +124,7 @@ export function SessionDrawer({
                   }
                   onClick={() => onSelectGhost(session.id)}
                 >
-                  ゴースト（赤）に設定
+                  ゴースト（比較相手）に設定
                 </button>
                 <button type="button" onClick={() => onDownload(session)}>
                   JSONダウンロード

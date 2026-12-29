@@ -50,7 +50,7 @@ test('アプリを開くと地図・タイム差・再生コントロールが�
 
   await expect(page.getByRole('button', { name: /再生/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'リセット' })).toBeVisible()
-  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+  await expect(page.getByText('ゴースト：サンプルB', { exact: true })).toBeVisible()
 })
 
 test('タイム差の数値とリード／遅れラベルが重ならずに表示される', async ({ page }) => {
@@ -119,12 +119,12 @@ test('リセットすると経過時間が 00:00 に戻る', async ({ page }) =>
 })
 
 test('ゴーストのルートを切り替えるとHUDの表示が切り替わる', async ({ page }) => {
-  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+  await expect(page.getByText('ゴースト：サンプルB', { exact: true })).toBeVisible()
 
-  await page.getByRole('button', { name: 'ルートA', exact: true }).click()
-  await expect(page.getByText('ルートA ゴースト')).toBeVisible()
-  await expect(page.getByText('ルートB ゴースト')).toHaveCount(0)
+  await page.getByLabel('ゴースト（比較相手）').selectOption({ label: 'サンプルA（メインルート）' })
+  await expect(page.getByText('ゴースト：サンプルA', { exact: true })).toBeVisible()
+  await expect(page.getByText('ゴースト：サンプルB', { exact: true })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'ルートB', exact: true }).click()
-  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+  await page.getByLabel('ゴースト（比較相手）').selectOption({ label: 'サンプルB（海沿いルート）' })
+  await expect(page.getByText('ゴースト：サンプルB', { exact: true })).toBeVisible()
 })

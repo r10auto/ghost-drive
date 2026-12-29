@@ -3,8 +3,11 @@ import type { DriveRoute } from '../types/drive'
 interface PlaybackBarProps {
   isPlaying: boolean
   speed: 1 | 5 | 10 | 20
+  /** ゴースト（比較相手）の候補。実記録があればサンプルは含めない */
   routes: DriveRoute[]
   ghostRoute: DriveRoute
+  /** 記録中は主役が「これから走るルート」なので、振り返り再生の操作は出さない */
+  isRecording?: boolean
   onToggle: () => void
   onReset: () => void
   onSpeedChange: (speed: 1 | 5 | 10 | 20) => void
@@ -16,53 +19,67 @@ export function PlaybackBar({
   speed,
   routes,
   ghostRoute,
+  isRecording = false,
   onToggle,
   onReset,
   onSpeedChange,
   onGhostRouteChange,
 }: PlaybackBarProps) {
+  // 選択中のゴーストが候補に無い場合（実記録追加後にサンプルが選択中のまま等）も
+  // 現在の選択が見えるよう先頭に含める
+  const ghostOptions = routes.some((route) => route.id === ghostRoute.id)
+    ? routes
+    : [ghostRoute, ...routes]
   return (
     <div className="playback-bar">
-      <div className="transport">
-        <button className="icon-button reset-button" type="button" onClick={onReset} aria-label="リセット">
-          ↺
-        </button>
-        <button className="play-button" type="button" onClick={onToggle}>
-          <span>{isPlaying ? 'Ⅱ' : '▶'}</span>
-          {isPlaying ? '一時停止' : '再生'}
-        </button>
-      </div>
+      {!isRecording && (
+        <div className="transport">
+          <span className="control-label">振り返り再生</span>
+          <button className="icon-button reset-button" type="button" onClick={onReset} aria-label="リセット">
+            ↺
+          </button>
+          <button className="play-button" type="button" onClick={onToggle}>
+            <span>{isPlaying ? 'Ⅱ' : '▶'}</span>
+            {isPlaying ? '一時停止' : '再生'}
+          </button>
+        </div>
+      )}
       <div className="route-controls">
         <div className="control-group">
-          <span className="control-label">ゴースト</span>
-          <div className="segment">
-            {routes.map((route) => (
-              <button
-                key={route.id}
-                type="button"
-                className={ghostRoute.id === route.id ? 'active' : ''}
-                onClick={() => onGhostRouteChange(route.id)}
-              >
-                {route.shortName}
-              </button>
+          <label className="control-label" htmlFor="ghost-select">
+            ゴースト（比較相手）
+          </label>
+          <select
+            id="ghost-select"
+            className="ghost-select"
+            aria-label="ゴースト（比較相手）"
+            value={ghostRoute.id}
+            onChange={(event) => onGhostRouteChange(event.target.value)}
+          >
+            {ghostOptions.map((route) => (
+              <option key={route.id} value={route.id}>
+                {route.name}
+              </option>
             ))}
-          </div>
+          </select>
         </div>
-        <div className="control-group">
-          <span className="control-label">速度</span>
-          <div className="segment">
-            {([1, 5, 10, 20] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                className={speed === option ? 'active' : ''}
-                onClick={() => onSpeedChange(option)}
-              >
-                {option}x
-              </button>
-            ))}
+        {!isRecording && (
+          <div className="control-group">
+            <span className="control-label">速度</span>
+            <div className="segment">
+              {([1, 5, 10, 20] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={speed === option ? 'active' : ''}
+                  onClick={() => onSpeedChange(option)}
+                >
+                  {option}x
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )

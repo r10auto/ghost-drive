@@ -69,11 +69,11 @@ test('目的地に近いセッションだけがゴースト候補になり、�
 
   const nearItem = drawer.locator('li', { hasText: '目的地近くの走行' })
   await expect(nearItem.getByText('ゴースト候補')).toBeVisible()
-  await expect(nearItem.getByRole('button', { name: 'ゴースト（赤）に設定' })).toBeEnabled()
+  await expect(nearItem.getByRole('button', { name: 'ゴースト（比較相手）に設定' })).toBeEnabled()
 
   const farItem = drawer.locator('li', { hasText: '遠くの走行' })
   await expect(farItem.getByText('目的地が違います')).toBeVisible()
-  await expect(farItem.getByRole('button', { name: 'ゴースト（赤）に設定' })).toBeDisabled()
+  await expect(farItem.getByRole('button', { name: 'ゴースト（比較相手）に設定' })).toBeDisabled()
 })
 
 test('目的地と違うゴーストが選択されていると警告が出る', async ({ page }) => {

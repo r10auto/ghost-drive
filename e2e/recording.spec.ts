@@ -37,7 +37,7 @@ test('GPS記録を開始して移動し停止するとセッションが保存�
   await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await expect(drawer.getByText('実走行', { exact: true })).toBeVisible()
-  await expect(drawer.getByText('モック').first()).toBeVisible()
+  await expect(drawer.getByText('サンプル').first()).toBeVisible()
   await page.getByRole('button', { name: '閉じる' }).click()
 
   // リロードしても保持され、ゴーストに選択できる
@@ -46,11 +46,11 @@ test('GPS記録を開始して移動し停止するとセッションが保存�
   await expect(drawer.getByText('実走行', { exact: true })).toBeVisible()
 
   const recordedItem = drawer.locator('li', { hasText: '実走行' }).first()
-  await recordedItem.getByRole('button', { name: 'ゴースト（赤）に設定' }).click()
+  await recordedItem.getByRole('button', { name: 'ゴースト（比較相手）に設定' }).click()
   await page.getByRole('button', { name: '閉じる' }).click()
   // 目的地未設定なので日時ベースの自動名（例: 12/27朝）がゴースト名になる
   await expect(
-    page.getByText(/\d+\/\d+(朝|昼|午後|夕方|夜|深夜) ゴースト/),
+    page.getByText(/^ゴースト：\d+\/\d+(朝|昼|午後|夕方|夜|深夜)$/),
   ).toBeVisible()
 
   // 再生できる

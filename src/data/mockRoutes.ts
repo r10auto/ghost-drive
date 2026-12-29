@@ -81,16 +81,16 @@ const routeBCoordinates: readonly Coordinate[] = [
 export const mockRoutes: DriveRoute[] = [
   makeRoute(
     'route-a',
-    'メインルート A',
-    'ルートA',
+    'サンプルA（メインルート）',
+    'サンプルA',
     '国道134号方面を通る湘南のメインルート',
     1800,
     routeACoordinates,
   ),
   makeRoute(
     'route-b',
-    '海沿いルート B',
-    'ルートB',
+    'サンプルB（海沿いルート）',
+    'サンプルB',
     '湘南海岸を通る見晴らし重視のバイパス',
     2100,
     routeBCoordinates,

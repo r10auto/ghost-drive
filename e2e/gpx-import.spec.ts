@@ -48,7 +48,7 @@ test('GPXを取り込むとセッション一覧に現れ、再生ルートに�
 
   // 再生ルートに設定して再生すると経過時間が進む
   const item = drawer.locator('.session-item', { hasText: '会社へのドライブ' })
-  await item.getByRole('button', { name: '再生ルート（青）に設定' }).click()
+  await item.getByRole('button', { name: '振り返り再生（青）に設定' }).click()
   await page.getByRole('button', { name: '閉じる' }).click()
   await page.getByRole('button', { name: '20x' }).click()
   await page.getByRole('button', { name: /再生/ }).click()

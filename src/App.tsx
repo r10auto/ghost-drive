@@ -86,7 +86,7 @@ export default function App() {
   })
   const { isRecording, recordedPoints } = recording
 
-  // 記録中は記録中の軌跡を再生ルート（青）として並走表示する
+  // 記録中は記録中の軌跡を主役（青）として、ゴーストと並走表示する
   const liveRoute: DriveSession | null =
     isRecording && recordedPoints.length > 0
       ? {
@@ -320,6 +320,7 @@ export default function App() {
           ghostRoute={ghostRoute}
           arrivalEstimate={arrivalEstimate}
           sample={currentRoute.source === 'mock'}
+          isRecording={isRecording}
         />
         <button
           type="button"
@@ -466,7 +467,14 @@ export default function App() {
       <PlaybackBar
         isPlaying={playback.isPlaying}
         speed={playback.speed}
-        routes={mockRoutes}
+        routes={
+          // 実記録があればサンプルはゴースト候補から隠す（意味の分からない
+          // サンプル名が実運用の選択肢に混ざらないようにする）
+          sessions.some((session) => session.source === 'recorded')
+            ? sessions.filter((session) => session.source === 'recorded')
+            : mockRoutes
+        }
+        isRecording={isRecording}
         ghostRoute={ghostRoute}
         onToggle={playback.toggle}
         onReset={playback.reset}
