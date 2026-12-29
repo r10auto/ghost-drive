@@ -11,6 +11,8 @@ interface DeltaHudProps {
   /** 到着予測。目的地未設定時は undefined（非表示）、計測中は null */
   arrivalEstimate?: ArrivalEstimate | null
   sample?: boolean
+  /** 記録中なら主役は「記録中」、それ以外は過去同士の振り返り比較 */
+  isRecording?: boolean
 }
 
 function formatTime(seconds: number) {
@@ -40,12 +42,18 @@ export function DeltaHud({
   ghostRoute,
   arrivalEstimate,
   sample = false,
+  isRecording = false,
 }: DeltaHudProps) {
+  const currentLabel = isRecording ? '記録中' : `振り返り：${currentRoute.shortName}`
+  const ghostLabel = `ゴースト：${ghostRoute.shortName}`
   const currentProgress = getRouteProgress(currentRoute, elapsedSeconds)
   const ghostProgress = getRouteProgress(ghostRoute, elapsedSeconds)
 
   return (
     <div className="hud">
+      <div className="hud-comparison">
+        {isRecording ? `記録中 vs ${ghostLabel}` : `${currentLabel} vs ${ghostLabel}`}
+      </div>
       <div className="hud-top">
         <div className="elapsed">
           <span>経過時間</span>
@@ -61,7 +69,7 @@ export function DeltaHud({
         <div className="progress-row">
           <div className="progress-label">
             <span className="route-dot route-dot-current" />
-            <span>{currentRoute.shortName}</span>
+            <span>{currentLabel}</span>
             {sample && <span className="hud-sample-badge">SAMPLE</span>}
             <b>{Math.round(currentProgress * 100)}%</b>
           </div>
@@ -72,7 +80,7 @@ export function DeltaHud({
         <div className="progress-row">
           <div className="progress-label">
             <span className="route-dot route-dot-ghost" />
-            <span>{ghostRoute.shortName} ゴースト</span>
+            <span>{ghostLabel}</span>
             <b>{Math.round(ghostProgress * 100)}%</b>
           </div>
           <div className="progress-track">

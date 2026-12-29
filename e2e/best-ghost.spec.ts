@@ -78,15 +78,15 @@ test('目的地を選択すると最速セッションがゴーストに自動�
   await expect(
     page.getByText(/ベストゴーストを自動選択しました: 速い走行/),
   ).toBeVisible()
-  await expect(page.getByText('速い走行 ゴースト')).toBeVisible()
+  await expect(page.getByText('ゴースト：速い走行', { exact: true })).toBeVisible()
 
   // 手動で別セッションに切り替えられる（自動選択の表示は消える）
   await openMenuItem(page, 'セッション一覧')
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   const slowItem = drawer.locator('li', { hasText: '遅い走行' })
-  await slowItem.getByRole('button', { name: 'ゴースト（赤）に設定' }).click()
+  await slowItem.getByRole('button', { name: 'ゴースト（比較相手）に設定' }).click()
   await page.getByRole('button', { name: '閉じる' }).click()
-  await expect(page.getByText('遅い走行 ゴースト')).toBeVisible()
+  await expect(page.getByText('ゴースト：遅い走行', { exact: true })).toBeVisible()
   await expect(page.getByText(/ベストゴーストを自動選択しました/)).toHaveCount(0)
 })
 
@@ -116,5 +116,5 @@ test('候補がない目的地を選択すると、その旨が表示され自�
   await expect(page.getByText(/ゴースト候補.*がまだありません/)).toBeVisible()
   await expect(page.getByText(/ベストゴーストを自動選択しました/)).toHaveCount(0)
   // ゴーストは既定のモックのまま
-  await expect(page.getByText('ルートB ゴースト')).toBeVisible()
+  await expect(page.getByText('ゴースト：サンプルB', { exact: true })).toBeVisible()
 })

@@ -221,6 +221,7 @@ button {
 
 .transport {
   display: flex;
+  align-items: center;
   gap: 8px;
 }
 
@@ -452,7 +453,8 @@ button {
 
   .transport {
     display: grid;
-    grid-template-columns: 48px 1fr;
+    grid-template-columns: auto 48px 1fr;
+    align-items: center;
   }
 
   .route-controls {
@@ -825,3 +827,35 @@ button {
 .stats-buckets li { display: flex; justify-content: space-between; gap: 12px; }
 .backup-pending { display: grid; gap: 10px; margin-top: 12px; }
 .backup-mode { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; line-height: 1.5; }
+
+/* 比較の主役とゴースト（比較相手）の関係をHUD冒頭で明示する */
+.hud-comparison {
+  padding: 8px 22px 0;
+  color: #dce7f2;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ghost-select {
+  height: 34px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid rgba(156, 190, 220, 0.12);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.035);
+  color: #dce7f2;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 8px;
+}
+
+.drawer-note {
+  margin: 0 0 12px;
+  color: #8ea1b8;
+  font-size: 12px;
+  line-height: 1.6;
+}

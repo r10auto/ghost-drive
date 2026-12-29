@@ -82,10 +82,10 @@ test('目的地があると到着予測が表示され、区間タイムで速�
   const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
   await drawer
     .locator('li', { hasText: '遅い走行' })
-    .getByRole('button', { name: '再生ルート（青）に設定' })
+    .getByRole('button', { name: '振り返り再生（青）に設定' })
     .click()
   await page.getByRole('button', { name: '閉じる' }).click()
-  await expect(page.getByText('速い走行 ゴースト')).toBeVisible()
+  await expect(page.getByText('ゴースト：速い走行', { exact: true })).toBeVisible()
 
   await openMenuItem(page, '区間タイム')
   const panel = page.getByRole('dialog', { name: '区間タイム' })
