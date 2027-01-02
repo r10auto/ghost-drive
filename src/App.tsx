@@ -29,12 +29,13 @@ import { estimateArrival } from './logic/arrivalEstimate'
 import { calculateSegmentTimes } from './logic/segmentTimes'
 import { findAutoGhostCandidates } from './logic/autoGhost'
 import {
-  GHOST_SYNC_MOVE_M,
+  createGhostWait,
   ghostElapsedWithSync,
   ghostWaitingOffset,
+  shouldStartGhost,
   type GhostSyncState,
+  type GhostWaitState,
 } from './logic/ghostSync'
-import { haversineMeters } from './logic/geo'
 import { provisionalArrival } from './logic/provisionalArrival'
 import { formatSignedDurationJa } from './logic/format'
 import {
@@ -78,9 +79,8 @@ export default function App() {
   const [ghostMode, setGhostMode] = useState<'auto' | 'manual'>('auto')
   // ゴースト同期状態（ゴーストIDごと）。記録開始でリセットする
   const [ghostSyncMap, setGhostSyncMap] = useState<Record<string, GhostSyncState>>({})
-  const [manualGhostStart, setManualGhostStart] = useState(false)
-  // 記録開始時点の現在地（動き出し判定の基準。最初の記録点が移動後の場合があるため）
-  const [recordingStartPosition, setRecordingStartPosition] = useState<LatLng | null>(null)
+  // 開始待ちゴーストの待機状態（ゴーストIDごと。開始地点は候補時点で固定）
+  const [ghostWaitMap, setGhostWaitMap] = useState<Record<string, GhostWaitState>>({})
   // 離脱→合流の区間結果（履歴）
   const [detourResults, setDetourResults] = useState<DetourResult[]>([])
   const detourTrackersRef = useRef<Map<string, DetourState>>(new Map())
@@ -165,13 +165,17 @@ export default function App() {
     isRecording && livePosition
       ? ghostElapsedWithSync(
           ghostSyncMap[route.id],
-          ghostWaitingOffset(route, livePosition, candidate),
+          ghostWaitMap[route.id]?.offsetSec ??
+            ghostWaitingOffset(route, livePosition, candidate),
           elapsedSeconds,
           route.totalDurationSec,
         )
       : elapsedSeconds
   const primaryGhostElapsed = ghostElapsedFor(ghostRoute, autoCandidates[0])
   const ghostWaiting = isRecording && !ghostSyncMap[ghostRoute.id]
+  const waitingGhostCount = displayedCandidates.filter(
+    (candidate) => !ghostSyncMap[candidate.route.id],
+  ).length
   const extraGhosts = autoCandidates.slice(1).map((candidate) => ({
     route: candidate.route,
     elapsedSeconds: ghostElapsedFor(candidate.route, candidate),
@@ -260,28 +264,55 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [isRecording, recording.startedAtMs, setElapsedSeconds])
 
-  // ゴースト同期: 現在地が動き出す（スタートから30m）か手動開始で、
-  // 表示中ゴーストを現在地対応地点（スタート一致なら動き出し時点）から走らせる
+  // ゴースト個別開始: 候補になったゴーストは開始地点で待機し、
+  // 現在地が開始地点に近づくか、候補時点で開始地点まであった距離分を
+  // 走ったら、そのゴーストだけ開始する（近づかない場合のフォールバック）。
+  // 同期後に新たに候補へ入ったゴーストも同じ扱い（現在地対応地点が開始地点）。
   useEffect(() => {
     if (!isRecording || !livePosition) return
-    const startPosition = recordingStartPosition ?? recordedPoints[0] ?? livePosition
-    const movedM = haversineMeters(startPosition, livePosition)
-    if (!manualGhostStart && movedM < GHOST_SYNC_MOVE_M) return
-    const additions: Record<string, GhostSyncState> = {}
-    for (const candidate of displayedCandidates) {
-      if (ghostSyncMap[candidate.route.id]) continue
-      additions[candidate.route.id] = {
-        offsetSec: ghostWaitingOffset(candidate.route, livePosition, candidate.candidate),
-        startedAtElapsedSec:
-          recordedPoints[recordedPoints.length - 1]?.elapsedSeconds ?? elapsedSeconds,
+    const traveledM = calculateTotalDistance(recordedPoints)
+    const displayedIds = new Set(displayedCandidates.map((candidate) => candidate.route.id))
+    const nextWaitMap = { ...ghostWaitMap }
+    let waitMapChanged = false
+    // 表示されなくなった未開始ゴーストの待機状態は捨てる
+    // （再び候補に入ったら、その時点の現在地で開始地点を決め直す）
+    for (const id of Object.keys(nextWaitMap)) {
+      if (!displayedIds.has(id)) {
+        delete nextWaitMap[id]
+        waitMapChanged = true
       }
     }
-    if (Object.keys(additions).length > 0) {
-      setGhostSyncMap((previous) => ({ ...previous, ...additions }))
+    const syncAdditions: Record<string, GhostSyncState> = {}
+    for (const candidate of displayedCandidates) {
+      const id = candidate.route.id
+      if (ghostSyncMap[id]) continue
+      if (!nextWaitMap[id]) {
+        nextWaitMap[id] = createGhostWait(
+          candidate.route,
+          livePosition,
+          candidate.candidate,
+          traveledM,
+        )
+        waitMapChanged = true
+        continue
+      }
+      if (shouldStartGhost(nextWaitMap[id], livePosition, traveledM)) {
+        syncAdditions[id] = {
+          offsetSec: nextWaitMap[id].offsetSec,
+          startedAtElapsedSec:
+            recordedPoints[recordedPoints.length - 1]?.elapsedSeconds ?? elapsedSeconds,
+        }
+        delete nextWaitMap[id]
+        waitMapChanged = true
+      }
+    }
+    if (waitMapChanged) setGhostWaitMap(nextWaitMap)
+    if (Object.keys(syncAdditions).length > 0) {
+      setGhostSyncMap((previous) => ({ ...previous, ...syncAdditions }))
     }
     // displayedCandidates / livePosition は記録点の更新で変わる
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRecording, recordedPoints, manualGhostStart, ghostMode, autoCandidates, ghostSyncMap, recordingStartPosition, currentLocation.position])
+  }, [isRecording, recordedPoints, ghostMode, autoCandidates, ghostSyncMap, ghostWaitMap, currentLocation.position])
 
   // 離脱→合流の区間検出。記録中は自動候補（または手動ゴースト）、
   // 振り返り再生中は選択中ゴーストに対してサンプリングする
@@ -339,8 +370,7 @@ export default function App() {
   const startRecording = () => {
     arrivedRef.current = false
     setGhostSyncMap({})
-    setManualGhostStart(false)
-    setRecordingStartPosition(currentLocation.position)
+    setGhostWaitMap({})
     setDetourResults([])
     detourTrackersRef.current = new Map()
     lastDetourSampleRef.current = -1
@@ -432,6 +462,34 @@ export default function App() {
     }
   }
 
+  // 手動開始: その時点で待機中の表示ゴーストを開始する。
+  // あとから候補に入るゴーストは通常通り個別に待機→開始する
+  const startGhostsManually = () => {
+    if (!isRecording || !livePosition) return
+    const traveledM = calculateTotalDistance(recordedPoints)
+    const additions: Record<string, GhostSyncState> = {}
+    for (const candidate of displayedCandidates) {
+      const id = candidate.route.id
+      if (ghostSyncMap[id]) continue
+      const wait =
+        ghostWaitMap[id] ??
+        createGhostWait(candidate.route, livePosition, candidate.candidate, traveledM)
+      additions[id] = {
+        offsetSec: wait.offsetSec,
+        startedAtElapsedSec:
+          recordedPoints[recordedPoints.length - 1]?.elapsedSeconds ?? elapsedSeconds,
+      }
+    }
+    if (Object.keys(additions).length > 0) {
+      setGhostSyncMap((previous) => ({ ...previous, ...additions }))
+      setGhostWaitMap((previous) => {
+        const next = { ...previous }
+        for (const id of Object.keys(additions)) delete next[id]
+        return next
+      })
+    }
+  }
+
   // 手動でゴーストを切り替えたら自動選択の表示は消す
   const selectGhostManually = (id: string) => {
     if (id === '__auto__') {
@@ -488,6 +546,7 @@ export default function App() {
               ? autoCandidates.map((candidate) => ({
                   id: candidate.route.id,
                   name: candidate.route.shortName,
+                  waiting: !ghostSyncMap[candidate.route.id],
                 }))
               : undefined
           }
@@ -507,6 +566,7 @@ export default function App() {
                     : `ゴーストより${formatSignedDurationJa(prediction.diffSec)}${
                         prediction.diffSec >= 0 ? '早く' : '遅く'
                       }着く見込み`}
+                  {!ghostSyncMap[prediction.route.id] && '（待機中）'}
                 </span>
               ))}
             </div>
@@ -526,8 +586,10 @@ export default function App() {
           {isRecording && (
             <div className="ghost-sync-status" role="status">
               {ghostWaiting
-                ? 'ゴースト待機中（動き出すと開始します）'
-                : 'ゴースト同期中'}
+                ? 'ゴースト待機中（開始地点に近づくか、その距離を走ると開始します）'
+                : waitingGhostCount > 0
+                  ? `ゴースト同期中（待機中${waitingGhostCount}件）`
+                  : 'ゴースト同期中'}
             </div>
           )}
         </DeltaHud>
@@ -685,7 +747,7 @@ export default function App() {
         }
         isRecording={isRecording}
         ghostMode={ghostMode}
-        onManualGhostStart={() => setManualGhostStart(true)}
+        onManualGhostStart={startGhostsManually}
         ghostRoute={ghostRoute}
         onToggle={playback.toggle}
         onReset={playback.reset}

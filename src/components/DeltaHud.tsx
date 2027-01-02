@@ -16,7 +16,7 @@ interface DeltaHudProps {
   /** 主ゴーストの経過時間（同期開始前は待機位置） */
   ghostElapsedSeconds?: number
   /** 自動候補ゴーストの一覧（先頭がベスト＝主ゴースト） */
-  autoGhosts?: { id: string; name: string }[]
+  autoGhosts?: { id: string; name: string; waiting?: boolean }[]
   /** 追加の行（到着予測・区間結果など）をHUD下部に出す */
   children?: React.ReactNode
 }
@@ -104,6 +104,7 @@ export function DeltaHud({
             <span key={ghost.id} className={index === 0 ? 'auto-ghost-best' : undefined}>
               {index === 0 ? 'ベスト：' : ''}
               {ghost.name}
+              {ghost.waiting ? '（待機中）' : ''}
             </span>
           ))}
         </div>
