@@ -144,15 +144,11 @@ export default function App() {
   const autoCandidates = useMemo(
     () =>
       isRecording && ghostMode === 'auto' && livePosition
-        ? findAutoGhostCandidates(
-            autoGhostPool,
-            livePosition,
-            currentLocation.headingDegrees,
-          )
+        ? findAutoGhostCandidates(autoGhostPool, livePosition)
         : [],
     // livePosition は記録点・現在地の更新で変わる
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isRecording, ghostMode, sessions, recordedPoints, currentLocation.position, currentLocation.headingDegrees],
+    [isRecording, ghostMode, sessions, recordedPoints, currentLocation.position],
   )
   const ghostRoute = autoCandidates[0]?.route ?? manualGhostRoute
   // 表示中ゴースト（自動候補、または手動選択の1件）の同期状態から経過時間を求める
