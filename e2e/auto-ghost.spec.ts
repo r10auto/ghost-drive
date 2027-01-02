@@ -26,6 +26,11 @@ function session(
   }
 }
 
+/** STARTから東へ指定メートル進んだ経度（緯度35.327付近の近似） */
+function eastLng(meters: number) {
+  return START.lng + meters / 90840
+}
+
 async function seedSessions(page: Page, sessions: unknown[]) {
   await page.addInitScript((seeded) => {
     localStorage.setItem('ghost-drive:sessions', JSON.stringify(seeded))
@@ -54,7 +59,8 @@ test('記録中は現在地から自動ゴースト候補が複数表示され�
       { lat: 35.0, lng: 139.0, elapsedSeconds: 0 },
       { lat: 35.01, lng: 139.01, elapsedSeconds: 600 },
     ]),
-    // 逆向き（西向き）に現在地を通るセッションは、東へ動き出すと候補から外れる
+    // 逆向き（西向き）に現在地を通るセッションも候補に入る
+    // （最初は違う方向へ走っても目的地が同じケースがあるため）
     session('reverse', '逆向き走行', [
       { ...EAST_END, elapsedSeconds: 0 },
       { ...START, elapsedSeconds: 600 },
@@ -72,11 +78,13 @@ test('記録中は現在地から自動ゴースト候補が複数表示され�
   await expect(autoList.getByText('遠くの走行')).toHaveCount(0)
   await expect(page.getByText('記録中 vs ゴースト：速い過去走行')).toBeVisible()
 
-  // 東へ動き出すと逆向きゴーストは候補から外れる
+  await expect(autoList.getByText('逆向き走行')).toBeVisible()
+
+  // 東へ動き出しても逆向きゴーストは候補に残る（進行方向では絞らない）
   await page.waitForTimeout(400)
   await context.setGeolocation({ latitude: START.lat, longitude: 139.35 })
   await page.waitForTimeout(600)
-  await expect(autoList.getByText('逆向き走行')).toHaveCount(0)
+  await expect(autoList.getByText('逆向き走行')).toBeVisible()
 
   // 手動で別ゴーストに切り替えられる
   await page.getByLabel('ゴースト（比較相手）').selectOption({ label: '遅い過去走行' })
@@ -153,6 +161,72 @@ test('手動のゴースト開始ボタンでも同期開始できる', async ({
 
   await page.getByRole('button', { name: 'ゴースト開始' }).click()
   await expect(page.getByText('ゴースト同期中')).toBeVisible()
+
+  await page.getByRole('button', { name: '記録停止' }).click()
+})
+
+test('開始地点までの距離が違うゴーストは順に開始する', async ({ page, context }) => {
+  await seedSessions(page, [
+    // 開始地点が現在地から10mのゴースト
+    session('near', '近いゴースト', [
+      { lat: START.lat, lng: eastLng(10), elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 600 },
+    ]),
+    // 開始地点が現在地から60mのゴースト
+    session('far-start', '遠いゴースト', [
+      { lat: START.lat, lng: eastLng(60), elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 900 },
+    ]),
+  ])
+  await page.goto('/')
+  await context.setGeolocation({ latitude: START.lat, longitude: START.lng })
+  await page.getByRole('button', { name: '記録開始' }).click()
+
+  const autoList = page.getByLabel('自動ゴースト候補')
+  await expect(autoList.getByText(/近いゴースト（待機中）/)).toBeVisible()
+  await expect(autoList.getByText(/遠いゴースト（待機中）/)).toBeVisible()
+
+  // 15m東へ移動すると、近いゴーストだけ開始し、遠いゴーストは待機のまま
+  await page.waitForTimeout(400)
+  await context.setGeolocation({ latitude: START.lat, longitude: eastLng(15) })
+  await expect(autoList.getByText(/近いゴースト（待機中）/)).toHaveCount(0)
+  await expect(autoList.getByText(/遠いゴースト（待機中）/)).toBeVisible()
+  await expect(page.getByText(/ゴースト同期中（待機中1件）/)).toBeVisible()
+
+  // 合計40m東へ移動して遠いゴーストの開始地点に近づくと、そちらも開始する
+  await page.waitForTimeout(400)
+  await context.setGeolocation({ latitude: START.lat, longitude: eastLng(40) })
+  await expect(autoList.getByText(/遠いゴースト（待機中）/)).toHaveCount(0)
+  await expect(page.getByText('ゴースト同期中', { exact: true })).toBeVisible()
+
+  await page.getByRole('button', { name: '記録停止' }).click()
+})
+
+test('開始地点に近づかなくても、その距離を走ればゴーストが開始する', async ({
+  page,
+  context,
+}) => {
+  await seedSessions(page, [
+    // 開始地点が現在地から60m東のゴースト
+    session('east-start', '東スタートゴースト', [
+      { lat: START.lat, lng: eastLng(60), elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 600 },
+    ]),
+  ])
+  await page.goto('/')
+  await context.setGeolocation({ latitude: START.lat, longitude: START.lng })
+  await page.getByRole('button', { name: '記録開始' }).click()
+  await expect(page.getByText(/ゴースト待機中/)).toBeVisible()
+
+  // 逆方向（西）へ40m走っても、まだ開始地点までの距離（60m）に届かず待機のまま
+  await page.waitForTimeout(400)
+  await context.setGeolocation({ latitude: START.lat, longitude: eastLng(-40) })
+  await page.waitForTimeout(600)
+  await expect(page.getByText(/ゴースト待機中/)).toBeVisible()
+
+  // 合計70m走ると、近づいていなくても走行距離で開始する
+  await context.setGeolocation({ latitude: START.lat, longitude: eastLng(-70) })
+  await expect(page.getByText('ゴースト同期中', { exact: true })).toBeVisible()
 
   await page.getByRole('button', { name: '記録停止' }).click()
 })

@@ -1,6 +1,5 @@
 import type { DriveRoute, LatLng } from '../types/drive'
 import { cumulativeDistances, haversineMeters } from './geo'
-import { getHeadingAtElapsed } from './ghostEngine'
 
 /** スタート地点が現在地に近いとみなす距離 (m)。駐車場内の位置ずれを許容する */
 export const AUTO_GHOST_START_RADIUS_M = 200
@@ -8,8 +7,6 @@ export const AUTO_GHOST_START_RADIUS_M = 200
 export const AUTO_GHOST_ROUTE_RADIUS_M = 100
 /** 同時表示する自動ゴーストの上限。画面の見やすさと計算量のため */
 export const AUTO_GHOST_LIMIT = 5
-/** 進行方向の差がこれを超えたら逆向きとして除外する（度） */
-export const AUTO_GHOST_MAX_HEADING_DIFF_DEG = 90
 
 export interface NearestOnRoute {
   /** ルートから現在地までの距離 (m) */
@@ -79,14 +76,11 @@ export interface AutoGhostCandidate {
   remainingGhostSec: number
 }
 
-function headingDifference(a: number, b: number): number {
-  return Math.abs(((a - b + 540) % 360) - 180)
-}
-
 /**
  * 現在地に対して自動ゴースト候補を選ぶ。
- * 条件は「スタート地点が近い」または「現在地がルート上にある」。
- * 進行方向が分かる場合は逆向き（90度超）を除外する。
+ * 条件は「スタート地点が近い」または「現在地がルート上にある」のみ。
+ * 進行方向では絞らない（最初は全然違う方向へ走っても目的地が同じ
+ * ケースがあるため、逆向きのゴーストも候補に入れる）。
  * 並び順はスタート一致を優先し、次に対応地点から終点までの実績時間が
  * 短い順（先頭がベスト。途中合流は残りが短くて当然なため後ろに置く）、
  * 同程度なら新しい記録を優先し、上限件数まで返す。
@@ -94,7 +88,6 @@ function headingDifference(a: number, b: number): number {
 export function findAutoGhostCandidates(
   sessions: readonly DriveRoute[],
   position: LatLng,
-  headingDegrees: number | null,
   limit = AUTO_GHOST_LIMIT,
 ): AutoGhostCandidate[] {
   const candidates: AutoGhostCandidate[] = []
@@ -109,15 +102,6 @@ export function findAutoGhostCandidates(
           ? 'route'
           : null
     if (!match) continue
-    if (headingDegrees !== null) {
-      const routeHeading = getHeadingAtElapsed(route, nearest.elapsedSeconds)
-      if (
-        routeHeading !== null &&
-        headingDifference(headingDegrees, routeHeading) > AUTO_GHOST_MAX_HEADING_DIFF_DEG
-      ) {
-        continue
-      }
-    }
     candidates.push({
       route,
       match,
