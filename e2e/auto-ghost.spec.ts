@@ -91,3 +91,68 @@ test('記録中は現在地から自動ゴースト候補が複数表示され�
 
   await page.getByRole('button', { name: '記録停止' }).click()
 })
+
+test('動き出すまでゴーストは待機し、動き出すと同期開始する', async ({ page, context }) => {
+  await seedSessions(page, [
+    // 冒頭60秒は停車しているゴースト
+    session('parked', '停車あり走行', [
+      { ...START, elapsedSeconds: 0 },
+      { ...START, elapsedSeconds: 60 },
+      { ...EAST_END, elapsedSeconds: 660 },
+    ]),
+  ])
+  await page.goto('/')
+  await context.setGeolocation({ latitude: START.lat, longitude: START.lng })
+  await page.getByRole('button', { name: '記録開始' }).click()
+  await expect(page.getByText(/ゴースト待機中/)).toBeVisible()
+
+  // 約110m東へ移動すると同期開始する
+  await page.waitForTimeout(400)
+  await context.setGeolocation({ latitude: START.lat, longitude: 139.35 })
+  await expect(page.getByText('ゴースト同期中')).toBeVisible()
+
+  await page.getByRole('button', { name: '記録停止' }).click()
+})
+
+test('ゴーストの途中地点から記録を始めると、同じ場所から同期開始する', async ({
+  page,
+  context,
+}) => {
+  const midway = { lat: START.lat, lng: 139.37748 }
+  await seedSessions(page, [
+    session('mid', '途中合流走行', [
+      { ...START, elapsedSeconds: 0 },
+      { ...midway, elapsedSeconds: 300 },
+      { ...EAST_END, elapsedSeconds: 600 },
+    ]),
+  ])
+  await page.goto('/')
+  await context.setGeolocation({ latitude: midway.lat, longitude: midway.lng })
+  await page.getByRole('button', { name: '記録開始' }).click()
+  await expect(page.getByText(/ゴースト待機中/)).toBeVisible()
+  await expect(page.getByText('記録中 vs ゴースト：途中合流走行')).toBeVisible()
+
+  await page.waitForTimeout(400)
+  await context.setGeolocation({ latitude: midway.lat, longitude: 139.3788 })
+  await expect(page.getByText('ゴースト同期中')).toBeVisible()
+
+  await page.getByRole('button', { name: '記録停止' }).click()
+})
+
+test('手動のゴースト開始ボタンでも同期開始できる', async ({ page, context }) => {
+  await seedSessions(page, [
+    session('manual', '手動開始走行', [
+      { ...START, elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 600 },
+    ]),
+  ])
+  await page.goto('/')
+  await context.setGeolocation({ latitude: START.lat, longitude: START.lng })
+  await page.getByRole('button', { name: '記録開始' }).click()
+  await expect(page.getByText(/ゴースト待機中/)).toBeVisible()
+
+  await page.getByRole('button', { name: 'ゴースト開始' }).click()
+  await expect(page.getByText('ゴースト同期中')).toBeVisible()
+
+  await page.getByRole('button', { name: '記録停止' }).click()
+})

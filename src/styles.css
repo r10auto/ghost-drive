@@ -882,3 +882,10 @@ button {
   font-weight: 800;
   padding: 0 12px;
 }
+.ghost-sync-status {
+  padding: 6px 14px;
+  border-top: 1px solid rgba(156, 190, 220, 0.12);
+  color: #a9bccd;
+  font-size: 11px;
+  font-weight: 700;
+}

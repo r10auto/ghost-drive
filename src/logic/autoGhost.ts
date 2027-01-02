@@ -142,8 +142,20 @@ export function movementStartElapsed(
   moveDistanceM: number,
 ): number | null {
   const start = route.points[0]
-  for (const point of route.points) {
-    if (haversineMeters(start, point) >= moveDistanceM) return point.elapsedSeconds
+  let previous = start
+  let previousDistance = 0
+  for (const point of route.points.slice(1)) {
+    const distance = haversineMeters(start, point)
+    if (distance >= moveDistanceM) {
+      // 点が粗い記録でも、区間内で距離がしきい値を超えた時点を補間する
+      const span = distance - previousDistance
+      const ratio = span === 0 ? 0 : (moveDistanceM - previousDistance) / span
+      return (
+        previous.elapsedSeconds + (point.elapsedSeconds - previous.elapsedSeconds) * ratio
+      )
+    }
+    previous = point
+    previousDistance = distance
   }
   return null
 }
