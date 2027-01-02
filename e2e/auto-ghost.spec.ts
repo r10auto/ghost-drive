@@ -156,3 +156,35 @@ test('手動のゴースト開始ボタンでも同期開始できる', async ({
 
   await page.getByRole('button', { name: '記録停止' }).click()
 })
+
+test('仮ゴールへの到着予測がゴーストごとに表示される', async ({ page, context }) => {
+  await seedSessions(page, [
+    session('fast', '速い過去走行', [
+      { ...START, elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 600 },
+    ]),
+    session('slow', '遅い過去走行', [
+      { ...START, elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 900 },
+    ]),
+  ])
+  await page.goto('/')
+  await context.setGeolocation({ latitude: START.lat, longitude: START.lng })
+  await page.getByRole('button', { name: '記録開始' }).click()
+
+  const predictions = page.getByLabel('仮ゴール到着予測')
+  await expect(predictions).toBeVisible()
+  await expect(predictions.getByText(/直線距離ベースの概算/)).toBeVisible()
+  await expect(predictions.getByText(/速い過去走行：計測中/)).toBeVisible()
+
+  // 東へ移動して平均速度が取れると、早い/遅いの見込みが表示される
+  for (const longitude of [139.35, 139.3513, 139.3526]) {
+    await page.waitForTimeout(700)
+    await context.setGeolocation({ latitude: START.lat, longitude })
+  }
+  await page.waitForTimeout(3500)
+  await expect(predictions.getByText(/速い過去走行：ゴーストより.*着く見込み/)).toBeVisible()
+  await expect(predictions.getByText(/遅い過去走行：ゴーストより.*着く見込み/)).toBeVisible()
+
+  await page.getByRole('button', { name: '記録停止' }).click()
+})

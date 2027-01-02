@@ -35,6 +35,8 @@ import {
   type GhostSyncState,
 } from './logic/ghostSync'
 import { haversineMeters } from './logic/geo'
+import { provisionalArrival } from './logic/provisionalArrival'
+import { formatSignedDurationJa } from './logic/format'
 import { calculateDestinationStats } from './logic/destinationStats'
 import {
   createBackup,
@@ -167,6 +169,19 @@ export default function App() {
     route: candidate.route,
     elapsedSeconds: ghostElapsedFor(candidate.route, candidate),
   }))
+  // 仮ゴール（ゴースト終点）への到着予測。平均速度が取れるまでは計測中
+  const liveTraveledM = isRecording ? calculateTotalDistance(recordedPoints) : 0
+  const liveAverageSpeedMps =
+    isRecording && elapsedSeconds >= 5 && liveTraveledM >= 30
+      ? liveTraveledM / elapsedSeconds
+      : 0
+  const provisionalArrivals =
+    isRecording && livePosition
+      ? displayedCandidates.map((candidate) =>
+          provisionalArrival(candidate.route, livePosition, liveAverageSpeedMps),
+        )
+      : []
+  const primaryProvisionalDiff = provisionalArrivals[0]?.diffSec ?? null
   const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
   // ヘディングアップの基準方向。記録中は記録軌跡、それ以外は現在地の進行方向を優先する
   const mapHeadingDegrees =
@@ -178,7 +193,10 @@ export default function App() {
     ? calculateDeltaToDestination(currentPosition, ghostRoute, elapsedSeconds, destination)
     : null
   const deltaSeconds =
-    deltaToDestination ?? calculateDelta(currentRoute, ghostRoute, elapsedSeconds)
+    deltaToDestination ??
+    (isRecording && primaryProvisionalDiff !== null
+      ? primaryProvisionalDiff
+      : calculateDelta(currentRoute, ghostRoute, elapsedSeconds))
   const ghostMismatch = !!destination && !isGhostCandidate(ghostRoute, destination)
   const remainingM = destination ? distanceToDestination(currentPosition, destination) : null
   const arrivalEstimate = destination
@@ -427,6 +445,24 @@ export default function App() {
           }
           ghostElapsedSeconds={isRecording ? primaryGhostElapsed : undefined}
         >
+          {isRecording && provisionalArrivals.length > 0 && (
+            <div className="provisional-arrival-list" aria-label="仮ゴール到着予測">
+              <span>仮ゴール到着予測（直線距離ベースの概算）</span>
+              {provisionalArrivals.map((prediction, index) => (
+                <span
+                  key={prediction.route.id}
+                  className={index === 0 ? 'provisional-best' : undefined}
+                >
+                  {prediction.route.shortName}：
+                  {prediction.diffSec === null
+                    ? '計測中'
+                    : `ゴーストより${formatSignedDurationJa(prediction.diffSec)}${
+                        prediction.diffSec >= 0 ? '早く' : '遅く'
+                      }着く見込み`}
+                </span>
+              ))}
+            </div>
+          )}
           {isRecording && (
             <div className="ghost-sync-status" role="status">
               {ghostWaiting
