@@ -859,3 +859,26 @@ button {
   font-size: 12px;
   line-height: 1.6;
 }
+
+/* 自動ゴースト候補の一覧（HUD内） */
+.auto-ghost-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 8px 14px;
+  border-top: 1px solid rgba(156, 190, 220, 0.12);
+  color: #a9bccd;
+  font-size: 11px;
+}
+.auto-ghost-list .auto-ghost-best { color: #ffd9d4; font-weight: 800; }
+.marker-ghost-extra { opacity: 0.6; }
+.ghost-start-button {
+  height: 34px;
+  border: 1px solid rgba(156, 190, 220, 0.2);
+  border-radius: 9px;
+  background: rgba(255, 107, 95, 0.16);
+  color: #ffd9d4;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 0 12px;
+}

@@ -8,6 +8,10 @@ interface PlaybackBarProps {
   ghostRoute: DriveRoute
   /** 記録中は主役が「これから走るルート」なので、振り返り再生の操作は出さない */
   isRecording?: boolean
+  /** 'auto' の間、記録中は現在地からゴースト候補を自動選択する */
+  ghostMode?: 'auto' | 'manual'
+  /** 記録中の手動ゴースト開始ボタン */
+  onManualGhostStart?: () => void
   onToggle: () => void
   onReset: () => void
   onSpeedChange: (speed: 1 | 5 | 10 | 20) => void
@@ -20,6 +24,8 @@ export function PlaybackBar({
   routes,
   ghostRoute,
   isRecording = false,
+  ghostMode = 'manual',
+  onManualGhostStart,
   onToggle,
   onReset,
   onSpeedChange,
@@ -53,9 +59,10 @@ export function PlaybackBar({
             id="ghost-select"
             className="ghost-select"
             aria-label="ゴースト（比較相手）"
-            value={ghostRoute.id}
+            value={isRecording && ghostMode === 'auto' ? '__auto__' : ghostRoute.id}
             onChange={(event) => onGhostRouteChange(event.target.value)}
           >
+            <option value="__auto__">自動（現在地から候補）</option>
             {ghostOptions.map((route) => (
               <option key={route.id} value={route.id}>
                 {route.name}
@@ -63,6 +70,14 @@ export function PlaybackBar({
             ))}
           </select>
         </div>
+        {isRecording && onManualGhostStart && (
+          <div className="control-group">
+            <span className="control-label">同期</span>
+            <button type="button" className="ghost-start-button" onClick={onManualGhostStart}>
+              ゴースト開始
+            </button>
+          </div>
+        )}
         {!isRecording && (
           <div className="control-group">
             <span className="control-label">速度</span>

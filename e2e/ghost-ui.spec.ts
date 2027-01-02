@@ -35,7 +35,8 @@ test('記録中は「記録中 vs ゴースト名」が表示され、振り返�
   await page.getByRole('button', { name: '記録開始' }).click()
   await expect(page.getByRole('button', { name: '記録停止' })).toBeVisible()
 
-  await expect(page.getByText('記録中 vs ゴースト：サンプルB')).toBeVisible()
+  await expect(page.getByText('記録中 vs ゴースト：サンプルA')).toBeVisible()
+  await expect(page.getByLabel('自動ゴースト候補')).toBeVisible()
   await expect(page.getByText('記録中', { exact: true })).toBeVisible()
   await expect(page.getByLabel('ゴースト（比較相手）')).toBeVisible()
   // 振り返り再生の操作（再生・速度）は記録中は出ない

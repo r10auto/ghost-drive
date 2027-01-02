@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DeltaHud } from './components/DeltaHud'
 import { MapView } from './components/MapView'
 import { PlaybackBar } from './components/PlaybackBar'
@@ -27,6 +27,7 @@ import {
 import { downloadSessionJson } from './services/driveStorage'
 import { estimateArrival } from './logic/arrivalEstimate'
 import { calculateSegmentTimes } from './logic/segmentTimes'
+import { findAutoGhostCandidates } from './logic/autoGhost'
 import { calculateDestinationStats } from './logic/destinationStats'
 import {
   createBackup,
@@ -57,6 +58,8 @@ export default function App() {
   const [centerRequest, setCenterRequest] = useState(0)
   const [followLocation, setFollowLocation] = useState(false)
   const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
+  // ゴースト選択方式。デフォルトは自動（記録中に現在地から候補を選ぶ）
+  const [ghostMode, setGhostMode] = useState<'auto' | 'manual'>('auto')
   const arrivedRef = useRef(false)
   const autoGhostForRef = useRef<string | null>(null)
 
@@ -64,7 +67,7 @@ export default function App() {
     sessions,
     sessionsLoaded,
     currentRoute: selectedCurrentRoute,
-    ghostRoute,
+    ghostRoute: manualGhostRoute,
     currentRouteId,
     ghostRouteId,
     setCurrentRouteId,
@@ -101,11 +104,37 @@ export default function App() {
         }
       : null
   const currentRoute = liveRoute ?? selectedCurrentRoute
-  const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
 
   const currentLocation = useCurrentLocation()
-  const playback = usePlayback(endSeconds, isRecording)
+  const playback = usePlayback(Math.max(currentRoute.totalDurationSec, manualGhostRoute.totalDurationSec), isRecording)
   const { elapsedSeconds, setElapsedSeconds } = playback
+  // 自動ゴースト候補（記録中のみ）。実記録があればサンプルは候補に含めない
+  const autoGhostPool = sessions.some((session) => session.source === 'recorded')
+    ? sessions.filter((session) => session.source === 'recorded')
+    : mockRoutes
+  const livePosition =
+    isRecording && recordedPoints.length > 0
+      ? recordedPoints[recordedPoints.length - 1]
+      : currentLocation.position
+  const autoCandidates = useMemo(
+    () =>
+      isRecording && ghostMode === 'auto' && livePosition
+        ? findAutoGhostCandidates(
+            autoGhostPool,
+            livePosition,
+            currentLocation.headingDegrees,
+          )
+        : [],
+    // livePosition は記録点・現在地の更新で変わる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isRecording, ghostMode, sessions, recordedPoints, currentLocation.position, currentLocation.headingDegrees],
+  )
+  const ghostRoute = autoCandidates[0]?.route ?? manualGhostRoute
+  const extraGhosts = autoCandidates.slice(1).map((candidate) => ({
+    route: candidate.route,
+    elapsedSeconds,
+  }))
+  const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
   // ヘディングアップの基準方向。記録中は記録軌跡、それ以外は現在地の進行方向を優先する
   const mapHeadingDegrees =
     (isRecording
@@ -280,6 +309,12 @@ export default function App() {
 
   // 手動でゴーストを切り替えたら自動選択の表示は消す
   const selectGhostManually = (id: string) => {
+    if (id === '__auto__') {
+      setGhostMode('auto')
+      setGhostNotice('')
+      return
+    }
+    setGhostMode('manual')
     setGhostRouteId(id)
     setGhostNotice('')
   }
@@ -289,6 +324,7 @@ export default function App() {
       <MapView
         currentRoute={currentRoute}
         ghostRoute={ghostRoute}
+        extraGhosts={extraGhosts}
         elapsedSeconds={elapsedSeconds}
         destination={destination}
         currentLocation={currentLocation.position}
@@ -321,6 +357,14 @@ export default function App() {
           arrivalEstimate={arrivalEstimate}
           sample={currentRoute.source === 'mock'}
           isRecording={isRecording}
+          autoGhosts={
+            isRecording && ghostMode === 'auto'
+              ? autoCandidates.map((candidate) => ({
+                  id: candidate.route.id,
+                  name: candidate.route.shortName,
+                }))
+              : undefined
+          }
         />
         <button
           type="button"
@@ -475,6 +519,7 @@ export default function App() {
             : mockRoutes
         }
         isRecording={isRecording}
+        ghostMode={ghostMode}
         ghostRoute={ghostRoute}
         onToggle={playback.toggle}
         onReset={playback.reset}

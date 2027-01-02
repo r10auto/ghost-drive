@@ -4,9 +4,18 @@ import 'leaflet/dist/leaflet.css'
 import type { Destination, DriveRoute, LatLng } from '../types/drive'
 import { getHeadingAtElapsed, getInterpolatedPosition } from '../logic/ghostEngine'
 
+export interface ExtraGhost {
+  route: DriveRoute
+  elapsedSeconds: number
+}
+
 interface MapViewProps {
   currentRoute: DriveRoute
   ghostRoute: DriveRoute
+  /** 主ゴーストの経過時間（同期開始前は待機位置）。未指定なら elapsedSeconds */
+  ghostElapsedSeconds?: number
+  /** 自動候補のうち主ゴースト以外のゴースト（薄く表示） */
+  extraGhosts?: ExtraGhost[]
   elapsedSeconds: number
   destination?: Destination | null
   /** 取得できた現在地。null の間は現在地マーカーを出さない */
@@ -85,13 +94,16 @@ function destinationIcon(mapBearing = 0) {
   })
 }
 
-export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, currentLocationHeadingDegrees, isRecording, pickingDestination, onMapClick, orientation = 'north', headingDegrees = 0, centerRequest = 0, follow = false, followPosition = null, onManualMove }: MapViewProps) {
+export function MapView({ currentRoute, ghostRoute, ghostElapsedSeconds, extraGhosts = [], elapsedSeconds, destination, currentLocation, currentLocationAccuracyM, currentLocationHeadingDegrees, isRecording, pickingDestination, onMapClick, orientation = 'north', headingDegrees = 0, centerRequest = 0, follow = false, followPosition = null, onManualMove }: MapViewProps) {
   const mapElement = useRef<HTMLDivElement>(null)
   const map = useRef<L.Map | null>(null)
   const currentMarker = useRef<L.Marker | null>(null)
   const ghostMarker = useRef<L.Marker | null>(null)
   const currentPolyline = useRef<L.Polyline | null>(null)
   const ghostPolyline = useRef<L.Polyline | null>(null)
+  const extraPolylines = useRef<L.Polyline[]>([])
+  const extraMarkers = useRef<L.Marker[]>([])
+  const extraHeadings = useRef<Map<string, number>>(new Map())
   const destinationMarker = useRef<L.Marker | null>(null)
   const currentLocationMarker = useRef<L.Marker | null>(null)
   const currentLocationCircle = useRef<L.Circle | null>(null)
@@ -158,6 +170,20 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
 
     if (currentPolyline.current) currentPolyline.current.remove()
     if (ghostPolyline.current) ghostPolyline.current.remove()
+    extraPolylines.current.forEach((line) => line.remove())
+    extraPolylines.current = extraGhosts.map((extra) =>
+      L.polyline(
+        extra.route.points.map((point) => [point.lat, point.lng] as [number, number]),
+        {
+          color: '#ff6b5f',
+          weight: 3,
+          opacity: 0.35,
+          dashArray: '4 8',
+          lineCap: 'round',
+          lineJoin: 'round',
+        },
+      ).addTo(map.current as L.Map),
+    )
 
     const currentCoordinates = currentRoute.points.map(
       (point) => [point.lat, point.lng] as [number, number],
@@ -182,17 +208,18 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
       lineCap: 'round',
       lineJoin: 'round',
     }).addTo(map.current)
-  }, [currentRoute, ghostRoute])
+  }, [currentRoute, ghostRoute, extraGhosts])
 
   useEffect(() => {
     if (!map.current) return
 
     const currentPosition = getInterpolatedPosition(currentRoute, elapsedSeconds)
-    const ghostPosition = getInterpolatedPosition(ghostRoute, elapsedSeconds)
+    const ghostElapsed = ghostElapsedSeconds ?? elapsedSeconds
+    const ghostPosition = getInterpolatedPosition(ghostRoute, ghostElapsed)
     currentHeading.current =
       getHeadingAtElapsed(currentRoute, elapsedSeconds) ?? currentHeading.current
     ghostHeading.current =
-      getHeadingAtElapsed(ghostRoute, elapsedSeconds) ?? ghostHeading.current
+      getHeadingAtElapsed(ghostRoute, ghostElapsed) ?? ghostHeading.current
 
     if (currentMarker.current) {
       currentMarker.current.setLatLng([currentPosition.lat, currentPosition.lng])
@@ -215,7 +242,23 @@ export function MapView({ currentRoute, ghostRoute, elapsedSeconds, destination,
         zIndexOffset: 900,
       }).addTo(map.current)
     }
-  }, [currentRoute, ghostRoute, elapsedSeconds, mapBearing])
+    // 追加ゴーストのマーカー（薄いGP）。候補が変わったら作り直す
+    extraMarkers.current.forEach((marker) => marker.remove())
+    extraMarkers.current = extraGhosts.map((extra) => {
+      const position = getInterpolatedPosition(extra.route, extra.elapsedSeconds)
+      const heading =
+        getHeadingAtElapsed(extra.route, extra.elapsedSeconds) ??
+        extraHeadings.current.get(extra.route.id) ??
+        0
+      extraHeadings.current.set(extra.route.id, heading)
+      return L.marker([position.lat, position.lng], {
+        icon: arrowMarkerIcon('marker-ghost marker-ghost-extra', 'GP', heading, mapBearing),
+        title: `GP（${extra.route.name}）`,
+        opacity: 0.55,
+        zIndexOffset: 800,
+      }).addTo(map.current as L.Map)
+    })
+  }, [currentRoute, ghostRoute, ghostElapsedSeconds, extraGhosts, elapsedSeconds, mapBearing])
 
   // 現在地マーカーと精度円。初回取得時だけ地図中心を現在地に合わせる
   // （その後の移動や再生で地図が勝手に動かないようにする）
