@@ -13,6 +13,12 @@ interface DeltaHudProps {
   sample?: boolean
   /** 記録中なら主役は「記録中」、それ以外は過去同士の振り返り比較 */
   isRecording?: boolean
+  /** 主ゴーストの経過時間（同期開始前は待機位置） */
+  ghostElapsedSeconds?: number
+  /** 自動候補ゴーストの一覧（先頭がベスト＝主ゴースト） */
+  autoGhosts?: { id: string; name: string }[]
+  /** 追加の行（到着予測・区間結果など）をHUD下部に出す */
+  children?: React.ReactNode
 }
 
 function formatTime(seconds: number) {
@@ -43,11 +49,14 @@ export function DeltaHud({
   arrivalEstimate,
   sample = false,
   isRecording = false,
+  ghostElapsedSeconds,
+  autoGhosts,
+  children,
 }: DeltaHudProps) {
   const currentLabel = isRecording ? '記録中' : `振り返り：${currentRoute.shortName}`
   const ghostLabel = `ゴースト：${ghostRoute.shortName}`
   const currentProgress = getRouteProgress(currentRoute, elapsedSeconds)
-  const ghostProgress = getRouteProgress(ghostRoute, elapsedSeconds)
+  const ghostProgress = getRouteProgress(ghostRoute, ghostElapsedSeconds ?? elapsedSeconds)
 
   return (
     <div className="hud">
@@ -88,6 +97,18 @@ export function DeltaHud({
           </div>
         </div>
       </div>
+      {autoGhosts && autoGhosts.length > 0 && (
+        <div className="auto-ghost-list" aria-label="自動ゴースト候補">
+          <span>自動ゴースト（{autoGhosts.length}件）</span>
+          {autoGhosts.map((ghost, index) => (
+            <span key={ghost.id} className={index === 0 ? 'auto-ghost-best' : undefined}>
+              {index === 0 ? 'ベスト：' : ''}
+              {ghost.name}
+            </span>
+          ))}
+        </div>
+      )}
+      {children}
       {arrivalEstimate !== undefined && (
         <div className="arrival-estimate">
           {arrivalEstimate ? (

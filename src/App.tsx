@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { DeltaHud } from './components/DeltaHud'
 import { MapView } from './components/MapView'
 import { PlaybackBar } from './components/PlaybackBar'
@@ -27,6 +27,23 @@ import {
 import { downloadSessionJson } from './services/driveStorage'
 import { estimateArrival } from './logic/arrivalEstimate'
 import { calculateSegmentTimes } from './logic/segmentTimes'
+import { findAutoGhostCandidates } from './logic/autoGhost'
+import {
+  GHOST_SYNC_MOVE_M,
+  ghostElapsedWithSync,
+  ghostWaitingOffset,
+  type GhostSyncState,
+} from './logic/ghostSync'
+import { haversineMeters } from './logic/geo'
+import { provisionalArrival } from './logic/provisionalArrival'
+import { formatSignedDurationJa } from './logic/format'
+import {
+  initialDetourState,
+  updateDetour,
+  type DetourResult,
+  type DetourState,
+} from './logic/detourSegment'
+import { nearestOnRoute } from './logic/autoGhost'
 import { calculateDestinationStats } from './logic/destinationStats'
 import {
   createBackup,
@@ -57,6 +74,17 @@ export default function App() {
   const [centerRequest, setCenterRequest] = useState(0)
   const [followLocation, setFollowLocation] = useState(false)
   const [pendingPoint, setPendingPoint] = useState<LatLng | null>(null)
+  // ゴースト選択方式。デフォルトは自動（記録中に現在地から候補を選ぶ）
+  const [ghostMode, setGhostMode] = useState<'auto' | 'manual'>('auto')
+  // ゴースト同期状態（ゴーストIDごと）。記録開始でリセットする
+  const [ghostSyncMap, setGhostSyncMap] = useState<Record<string, GhostSyncState>>({})
+  const [manualGhostStart, setManualGhostStart] = useState(false)
+  // 記録開始時点の現在地（動き出し判定の基準。最初の記録点が移動後の場合があるため）
+  const [recordingStartPosition, setRecordingStartPosition] = useState<LatLng | null>(null)
+  // 離脱→合流の区間結果（履歴）
+  const [detourResults, setDetourResults] = useState<DetourResult[]>([])
+  const detourTrackersRef = useRef<Map<string, DetourState>>(new Map())
+  const lastDetourSampleRef = useRef(-1)
   const arrivedRef = useRef(false)
   const autoGhostForRef = useRef<string | null>(null)
 
@@ -64,7 +92,7 @@ export default function App() {
     sessions,
     sessionsLoaded,
     currentRoute: selectedCurrentRoute,
-    ghostRoute,
+    ghostRoute: manualGhostRoute,
     currentRouteId,
     ghostRouteId,
     setCurrentRouteId,
@@ -101,11 +129,71 @@ export default function App() {
         }
       : null
   const currentRoute = liveRoute ?? selectedCurrentRoute
-  const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
 
   const currentLocation = useCurrentLocation()
-  const playback = usePlayback(endSeconds, isRecording)
+  const playback = usePlayback(Math.max(currentRoute.totalDurationSec, manualGhostRoute.totalDurationSec), isRecording)
   const { elapsedSeconds, setElapsedSeconds } = playback
+  // 自動ゴースト候補（記録中のみ）。実記録があればサンプルは候補に含めない
+  const autoGhostPool = sessions.some((session) => session.source === 'recorded')
+    ? sessions.filter((session) => session.source === 'recorded')
+    : mockRoutes
+  const livePosition =
+    isRecording && recordedPoints.length > 0
+      ? recordedPoints[recordedPoints.length - 1]
+      : currentLocation.position
+  const autoCandidates = useMemo(
+    () =>
+      isRecording && ghostMode === 'auto' && livePosition
+        ? findAutoGhostCandidates(
+            autoGhostPool,
+            livePosition,
+            currentLocation.headingDegrees,
+          )
+        : [],
+    // livePosition は記録点・現在地の更新で変わる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [isRecording, ghostMode, sessions, recordedPoints, currentLocation.position, currentLocation.headingDegrees],
+  )
+  const ghostRoute = autoCandidates[0]?.route ?? manualGhostRoute
+  // 表示中ゴースト（自動候補、または手動選択の1件）の同期状態から経過時間を求める
+  const displayedCandidates: {
+    route: DriveSession
+    candidate?: (typeof autoCandidates)[number]
+  }[] =
+    isRecording && ghostMode === 'auto' && autoCandidates.length > 0
+      ? autoCandidates.map((candidate) => ({ route: candidate.route, candidate }))
+      : isRecording
+        ? [{ route: manualGhostRoute }]
+        : []
+  const ghostElapsedFor = (route: DriveSession, candidate?: (typeof autoCandidates)[number]) =>
+    isRecording && livePosition
+      ? ghostElapsedWithSync(
+          ghostSyncMap[route.id],
+          ghostWaitingOffset(route, livePosition, candidate),
+          elapsedSeconds,
+          route.totalDurationSec,
+        )
+      : elapsedSeconds
+  const primaryGhostElapsed = ghostElapsedFor(ghostRoute, autoCandidates[0])
+  const ghostWaiting = isRecording && !ghostSyncMap[ghostRoute.id]
+  const extraGhosts = autoCandidates.slice(1).map((candidate) => ({
+    route: candidate.route,
+    elapsedSeconds: ghostElapsedFor(candidate.route, candidate),
+  }))
+  // 仮ゴール（ゴースト終点）への到着予測。平均速度が取れるまでは計測中
+  const liveTraveledM = isRecording ? calculateTotalDistance(recordedPoints) : 0
+  const liveAverageSpeedMps =
+    isRecording && elapsedSeconds >= 5 && liveTraveledM >= 30
+      ? liveTraveledM / elapsedSeconds
+      : 0
+  const provisionalArrivals =
+    isRecording && livePosition
+      ? displayedCandidates.map((candidate) =>
+          provisionalArrival(candidate.route, livePosition, liveAverageSpeedMps),
+        )
+      : []
+  const primaryProvisionalDiff = provisionalArrivals[0]?.diffSec ?? null
+  const endSeconds = Math.max(currentRoute.totalDurationSec, ghostRoute.totalDurationSec)
   // ヘディングアップの基準方向。記録中は記録軌跡、それ以外は現在地の進行方向を優先する
   const mapHeadingDegrees =
     (isRecording
@@ -116,7 +204,10 @@ export default function App() {
     ? calculateDeltaToDestination(currentPosition, ghostRoute, elapsedSeconds, destination)
     : null
   const deltaSeconds =
-    deltaToDestination ?? calculateDelta(currentRoute, ghostRoute, elapsedSeconds)
+    deltaToDestination ??
+    (isRecording && primaryProvisionalDiff !== null
+      ? primaryProvisionalDiff
+      : calculateDelta(currentRoute, ghostRoute, elapsedSeconds))
   const ghostMismatch = !!destination && !isGhostCandidate(ghostRoute, destination)
   const remainingM = destination ? distanceToDestination(currentPosition, destination) : null
   const arrivalEstimate = destination
@@ -173,6 +264,67 @@ export default function App() {
     return () => window.clearInterval(timer)
   }, [isRecording, recording.startedAtMs, setElapsedSeconds])
 
+  // ゴースト同期: 現在地が動き出す（スタートから30m）か手動開始で、
+  // 表示中ゴーストを現在地対応地点（スタート一致なら動き出し時点）から走らせる
+  useEffect(() => {
+    if (!isRecording || !livePosition) return
+    const startPosition = recordingStartPosition ?? recordedPoints[0] ?? livePosition
+    const movedM = haversineMeters(startPosition, livePosition)
+    if (!manualGhostStart && movedM < GHOST_SYNC_MOVE_M) return
+    const additions: Record<string, GhostSyncState> = {}
+    for (const candidate of displayedCandidates) {
+      if (ghostSyncMap[candidate.route.id]) continue
+      additions[candidate.route.id] = {
+        offsetSec: ghostWaitingOffset(candidate.route, livePosition, candidate.candidate),
+        startedAtElapsedSec:
+          recordedPoints[recordedPoints.length - 1]?.elapsedSeconds ?? elapsedSeconds,
+      }
+    }
+    if (Object.keys(additions).length > 0) {
+      setGhostSyncMap((previous) => ({ ...previous, ...additions }))
+    }
+    // displayedCandidates / livePosition は記録点の更新で変わる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRecording, recordedPoints, manualGhostStart, ghostMode, autoCandidates, ghostSyncMap, recordingStartPosition, currentLocation.position])
+
+  // 離脱→合流の区間検出。記録中は自動候補（または手動ゴースト）、
+  // 振り返り再生中は選択中ゴーストに対してサンプリングする
+  useEffect(() => {
+    const position = isRecording ? livePosition : currentPosition
+    if (!position) return
+    if (elapsedSeconds < lastDetourSampleRef.current) {
+      // 巻き戻し・リセット時は検出状態を初期化する
+      detourTrackersRef.current = new Map()
+      lastDetourSampleRef.current = -1
+    }
+    if (elapsedSeconds - lastDetourSampleRef.current < 0.5) return
+    lastDetourSampleRef.current = elapsedSeconds
+    const targets = isRecording
+      ? displayedCandidates.map((candidate) => candidate.route)
+      : [ghostRoute]
+    const newResults: DetourResult[] = []
+    for (const route of targets) {
+      const nearest = nearestOnRoute(route, position)
+      const previous = detourTrackersRef.current.get(route.id) ?? initialDetourState
+      const { state, result } = updateDetour(
+        previous,
+        {
+          elapsedSec: elapsedSeconds,
+          distanceToRouteM: nearest.distanceM,
+          ghostElapsedSec: nearest.elapsedSeconds,
+        },
+        { id: route.id, name: route.shortName },
+      )
+      detourTrackersRef.current.set(route.id, state)
+      if (result) newResults.push(result)
+    }
+    if (newResults.length > 0) {
+      setDetourResults((previous) => [...previous, ...newResults])
+    }
+    // currentPosition / displayedCandidates は経過時間の更新で変わる
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elapsedSeconds, isRecording, ghostMode, autoCandidates])
+
   // 到達判定: 一度目的地から離れた状態を経て、半径内に入ったら自動停止
   useEffect(() => {
     if (!isRecording || !destination || arrivedRef.current) return
@@ -190,6 +342,12 @@ export default function App() {
 
   const startRecording = () => {
     arrivedRef.current = false
+    setGhostSyncMap({})
+    setManualGhostStart(false)
+    setRecordingStartPosition(currentLocation.position)
+    setDetourResults([])
+    detourTrackersRef.current = new Map()
+    lastDetourSampleRef.current = -1
     playback.setIsPlaying(false)
     setElapsedSeconds(0)
     recording.start()
@@ -280,6 +438,12 @@ export default function App() {
 
   // 手動でゴーストを切り替えたら自動選択の表示は消す
   const selectGhostManually = (id: string) => {
+    if (id === '__auto__') {
+      setGhostMode('auto')
+      setGhostNotice('')
+      return
+    }
+    setGhostMode('manual')
     setGhostRouteId(id)
     setGhostNotice('')
   }
@@ -289,6 +453,8 @@ export default function App() {
       <MapView
         currentRoute={currentRoute}
         ghostRoute={ghostRoute}
+        ghostElapsedSeconds={isRecording ? primaryGhostElapsed : undefined}
+        extraGhosts={extraGhosts}
         elapsedSeconds={elapsedSeconds}
         destination={destination}
         currentLocation={currentLocation.position}
@@ -321,7 +487,54 @@ export default function App() {
           arrivalEstimate={arrivalEstimate}
           sample={currentRoute.source === 'mock'}
           isRecording={isRecording}
-        />
+          autoGhosts={
+            isRecording && ghostMode === 'auto'
+              ? autoCandidates.map((candidate) => ({
+                  id: candidate.route.id,
+                  name: candidate.route.shortName,
+                }))
+              : undefined
+          }
+          ghostElapsedSeconds={isRecording ? primaryGhostElapsed : undefined}
+        >
+          {isRecording && provisionalArrivals.length > 0 && (
+            <div className="provisional-arrival-list" aria-label="仮ゴール到着予測">
+              <span>仮ゴール到着予測（直線距離ベースの概算）</span>
+              {provisionalArrivals.map((prediction, index) => (
+                <span
+                  key={prediction.route.id}
+                  className={index === 0 ? 'provisional-best' : undefined}
+                >
+                  {prediction.route.shortName}：
+                  {prediction.diffSec === null
+                    ? '計測中'
+                    : `ゴーストより${formatSignedDurationJa(prediction.diffSec)}${
+                        prediction.diffSec >= 0 ? '早く' : '遅く'
+                      }着く見込み`}
+                </span>
+              ))}
+            </div>
+          )}
+          {detourResults.length > 0 && (
+            <div className="detour-result-list" aria-label="区間結果">
+              <span>区間結果</span>
+              {detourResults.map((result, index) => (
+                <span key={`${result.ghostId}-${index}`}>
+                  {result.ghostName}：迂回区間 ゴーストより
+                  {formatSignedDurationJa(result.diffSec)}
+                  {result.diffSec >= 0 ? '早かった' : '遅かった'}
+                </span>
+              ))}
+            </div>
+          )}
+          {isRecording && (
+            <div className="ghost-sync-status" role="status">
+              {ghostWaiting
+                ? 'ゴースト待機中（動き出すと開始します）'
+                : 'ゴースト同期中'}
+            </div>
+          )}
+        </DeltaHud>
         <button
           type="button"
           className="settings-button"
@@ -475,6 +688,8 @@ export default function App() {
             : mockRoutes
         }
         isRecording={isRecording}
+        ghostMode={ghostMode}
+        onManualGhostStart={() => setManualGhostStart(true)}
         ghostRoute={ghostRoute}
         onToggle={playback.toggle}
         onReset={playback.reset}
