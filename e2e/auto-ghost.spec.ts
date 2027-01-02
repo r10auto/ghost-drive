@@ -188,3 +188,46 @@ test('仮ゴールへの到着予測がゴーストごとに表示される', as
 
   await page.getByRole('button', { name: '記録停止' }).click()
 })
+
+test('ゴーストルートから外れて合流すると区間タイムの差が表示される', async ({ page }) => {
+  await seedSessions(page, [
+    // 直進するゴースト（300秒）
+    session('straight', '直進ゴースト', [
+      { ...START, elapsedSeconds: 0 },
+      { ...EAST_END, elapsedSeconds: 300 },
+    ]),
+    // 北へ迂回してから合流する走行（120秒）
+    session('detour', '迂回走行', [
+      { ...START, elapsedSeconds: 0 },
+      { lat: START.lat, lng: 139.355, elapsedSeconds: 20 },
+      { lat: 35.33013, lng: 139.36, elapsedSeconds: 50 },
+      { lat: START.lat, lng: 139.37748, elapsedSeconds: 100 },
+      { ...EAST_END, elapsedSeconds: 120 },
+    ]),
+  ])
+  await page.goto('/')
+
+  // 振り返りで迂回走行を再生し、直進ゴーストと比較する
+  await page.getByRole('button', { name: '設定・メニューを開く' }).click()
+  await page
+    .getByRole('dialog', { name: '設定メニュー' })
+    .getByRole('button', { name: 'セッション一覧' })
+    .click()
+  const drawer = page.getByRole('dialog', { name: '保存済みセッション一覧' })
+  await drawer
+    .locator('li', { hasText: '迂回走行' })
+    .getByRole('button', { name: '振り返り再生（青）に設定' })
+    .click()
+  await drawer
+    .locator('li', { hasText: '直進ゴースト' })
+    .getByRole('button', { name: 'ゴースト（比較相手）に設定' })
+    .click()
+  await page.getByRole('button', { name: '閉じる' }).click()
+
+  await page.getByRole('button', { name: '20x' }).click()
+  await page.getByRole('button', { name: /再生/ }).click()
+
+  const results = page.getByLabel('区間結果')
+  await expect(results).toBeVisible({ timeout: 15000 })
+  await expect(results.getByText(/直進ゴースト：迂回区間 ゴーストより.*早かった/)).toBeVisible()
+})
